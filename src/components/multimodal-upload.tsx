@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 
 type FileKind = "pdf" | "image" | "text";
 export type GenerateDifficulty = "Básico" | "Examen" | "Nivel Dios";
@@ -138,27 +138,33 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-12">
-          <div className="md:col-span-7 lg:col-span-8 space-y-3">
-            <Label htmlFor="notes">Apuntes / Texto</Label>
-            <textarea
+          <div className="md:col-span-7 lg:col-span-8 space-y-2">
+            <Label htmlFor="notes" className="block">
+              Apuntes / Texto
+            </Label>
+            <Textarea
               id="notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Pega aquí el tema, apuntes de clase o transcripción…"
-              className="min-h-[200px] rounded-xl border border-input bg-background px-4 py-3 text-sm focus-visible:ring-2 focus-visible:ring-ring transition-all"
+              className="min-h-[220px] resize-y rounded-xl"
               spellCheck={false}
             />
           </div>
           <div className="md:col-span-5 lg:col-span-4 space-y-3">
-            <Label htmlFor="subject">Asignatura</Label>
-            <Input
-              id="subject"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Ej: Historia, Matemáticas…"
-              className="rounded-xl"
-            />
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-2">
+              <Label htmlFor="subject" className="block">
+                Asignatura
+              </Label>
+              <Input
+                id="subject"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Ej: Historia, Matemáticas…"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="question-count" className="text-xs text-muted-foreground">
                   Nº de preguntas

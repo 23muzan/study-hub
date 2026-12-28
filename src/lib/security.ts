@@ -60,12 +60,20 @@ export const ALLOWED_MIME_TYPES = [
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 /**
- * Dominios permitidos para CORS. Ajusta con tu dominio real en producción.
+ * Dominios permitidos para CORS.
+ * - https://pages.dev : dominio raíz de Cloudflare Pages
+ * - *.study-hub-3kp.pages.dev : previews de despliegue
+ * - http://localhost:3000 : desarrollo local
  */
 export const ALLOWED_ORIGINS = [
-  "https://study-hub.pages.dev",
+  "https://pages.dev",
   "http://localhost:3000",
 ] as const;
+
+/**
+ * Sufijo permitido para previews de Cloudflare Pages.
+ */
+export const ALLOWED_PREVIEW_SUFFIX = ".study-hub-3kp.pages.dev";
 
 /**
  * Valida un body de request contra un esquema Zod.
@@ -86,9 +94,13 @@ export function validateBody<T extends z.ZodTypeAny>(
 
 /**
  * Verifica que un origen esté permitido para CORS.
+ * Acepta dominios exactos y subdominios de *.study-hub-3kp.pages.dev.
  */
 export function isOriginAllowed(origin: string): boolean {
-  return ALLOWED_ORIGINS.includes(origin as (typeof ALLOWED_ORIGINS)[number]);
+  if (ALLOWED_ORIGINS.includes(origin as (typeof ALLOWED_ORIGINS)[number])) {
+    return true;
+  }
+  return origin.endsWith(ALLOWED_PREVIEW_SUFFIX);
 }
 
 /**

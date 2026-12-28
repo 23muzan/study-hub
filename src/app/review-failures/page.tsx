@@ -1,47 +1,148 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Check, RotateCcw } from "lucide-react";
+import { AlertCircle, Check, RotateCcw, Trash2, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { createSupabaseBrowser } from "@/lib/supabase-browser";
 
-const failedQuestions = [
-  {
-    id: "1",
-    subject: "Matemáticas",
-    question: "¿Cuál es la solución de x² - 5x + 6 = 0?",
-    options: ["x = 2 y x = 3", "x = -2 y x = -3", "x = 1 y x = 6", "x = 0"],
-    correctAnswer: 0,
-    userAnswer: 2,
-    explanation: "Factorizando: (x-2)(x-3) = 0, por lo tanto x = 2 o x = 3.",
-  },
-  {
-    id: "2",
-    subject: "Historia",
-    question: "¿En qué año comenzó la Revolución Francesa?",
-    options: ["1789", "1799", "1804", "1815"],
-    correctAnswer: 0,
-    userAnswer: 1,
-    explanation: "La Revolución Francesa comenzó en 1789 con la toma de la Bastilla.",
-  },
-];
+interface FailedQuestion {
+  id: string;
+  subject: string;
+  question: string;
+  options: string[];
+  correct_answer: number;
+  user_answer: number | null;
+  explanation: string | null;
+  reviewed: boolean;
+  created_at: string;
+}
 
 export default function ReviewFailuresPage() {
+  const [failedQuestions, setFailedQuestions] = useState<FailedQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [showAnswer, setShowAnswer] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const supabase = createSupabaseBrowser();
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      setError("Supabase no está configurado.");
+      return;
+    }
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session?.user) {
+        setLoading(false);
+        return;
+      }
+
+      const userId = data.session.user.id;
+
+      const { data: rows, error: err } = await supabase
+        .from("failed_questions")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("reviewed", false)
+        .order("created_at", { ascending: false });
+
+      if (err) {
+        setError("No se pudieron cargar las preguntas falladas.");
+        setLoading(false);
+        return;
+      }
+
+      setFailedQuestions((rows || []) as FailedQuestion[]);
+      setLoading(false);
+    });
+  }, [supabase]);
+
+  const markMastered = async (id: string) => {
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from("failed_questions")
+      .update({ reviewed: true })
+      .eq("id", id);
+    if (err) {
+      setError("No se pudo marcar como dominada.");
+      return;
+    }
+    setFailedQuestions((prev) => prev.filter((q) => q.id !== id));
+    if (failedQuestions.length === 1) {
+      setCurrentIndex(0);
+      setShowAnswer(false);
+      setSelected(null);
+    } else if (currentIndex >= failedQuestions.length - 1) {
+      setCurrentIndex(failedQuestions.length - 2);
+    }
+  };
+
+  const deleteFailure = async (id: string) => {
+    if (!window.confirm("¿Eliminar esta pregunta fallada?")) return;
+    if (!supabase) return;
+    const { error: err } = await supabase.from("failed_questions").delete().eq("id", id);
+    if (err) {
+      setError("No se pudo eliminar.");
+      return;
+    }
+    setFailedQuestions((prev) => prev.filter((q) => q.id !== id));
+    if (failedQuestions.length === 1) {
+      setCurrentIndex(0);
+      setShowAnswer(false);
+      setSelected(null);
+    } else if (currentIndex >= failedQuestions.length - 1) {
+      setCurrentIndex(failedQuestions.length - 2);
+    }
+  };
 
   const q = failedQuestions[currentIndex];
+  const isCorrect = selected === q?.correct_answer;
 
   const nextQuestion = () => {
     setSelected(null);
     setShowAnswer(false);
-    setCurrentIndex((prev) => (prev + 1) % failedQuestions.length);
+    setCurrentIndex((prev) => (prev + 1) % Math.max(1, failedQuestions.length));
   };
 
-  const isCorrect = selected === q.correctAnswer;
+  if (loading) {
+    return (
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
+        <div className="text-muted-foreground">Cargando tus repasos…</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
+        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+          {error}
+        </div>
+      </div>
+    );
+  }
+
+  if (!failedQuestions.length) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Repaso de fallos</h1>
+            <p className="text-muted-foreground">No tienes preguntas pendientes de repaso. ¡Bien hecho!</p>
+          </div>
+          <Link href="/" className="Button">
+            <Button>Generar un nuevo test</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -61,54 +162,48 @@ export default function ReviewFailuresPage() {
         {failedQuestions.map((item, idx) => (
           <Card
             key={item.id}
-            className={`border-l-4 ${
-              idx === currentIndex ? "border-primary bg-primary/5" : "border-border"
+            className={`rounded-xl border border-card p-4 shadow-sm transition-all ${
+              idx === currentIndex ? "border-primary bg-primary/5" : "border-border hover:shadow-md"
             }`}
           >
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="text-base">{item.subject}</CardTitle>
-                <Badge variant="outline">Fallada</Badge>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base">{item.subject}</CardTitle>
+                  <Badge variant="outline" className="text-xs">
+                    {item.reviewed ? "Dominada" : "Fallada"}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => markMastered(item.id)}
+                    disabled={item.reviewed}
+                    title="Marcar como dominada"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteFailure(item.id);
+                    }}
+                    title="Eliminar"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
               <CardDescription className="mt-2 text-sm">{item.question}</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
-              {item.options.map((opt, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSelected(i)}
-                  disabled={idx === currentIndex && showAnswer}
-                  className={`w-full text-left p-3 rounded-md border text-sm transition-colors ${
-                    selected === i
-                      ? isCorrect
-                        ? "bg-green-50 border-green-200 text-green-900"
-                        : "bg-red-50 border-red-200 text-red-900"
-                      : "bg-secondary text-secondary-foreground hover:bg-muted"
-                  }`}
-                >
-                  {String.fromCharCode(65 + i)}. {opt}
-                </button>
-              ))}
-            </CardContent>
-            <CardFooter className="pt-3">
-              {showAnswer && (
-                <div className="flex items-center gap-2">
-                  {isCorrect ? (
-                    <Check className="h-4 w-4 text-green-500" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 text-red-500" />
-                  )}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Correcta: {String.fromCharCode(65 + q.correctAnswer)}
-                  </span>
-                </div>
-              )}
-            </CardFooter>
           </Card>
         ))}
       </div>
 
-      <Card className="rounded-xl border border-border bg-card p-6 shadow-sm">
+      <Card className="rounded-xl border border-card bg-card p-6 shadow-sm">
         <CardHeader>
           <CardTitle>Pregunta actual</CardTitle>
         </CardHeader>
@@ -125,7 +220,7 @@ export default function ReviewFailuresPage() {
                 disabled={showAnswer}
                 className={`w-full text-left p-3 rounded-md border text-sm transition-colors ${
                   showAnswer
-                    ? i === q.correctAnswer
+                    ? i === q.correct_answer
                       ? "bg-green-50 border-green-200 text-green-900"
                       : i === selected
                         ? "bg-red-50 border-red-200 text-red-900"
@@ -141,6 +236,14 @@ export default function ReviewFailuresPage() {
             <div className="p-3 rounded-md bg-blue-50 border border-blue-100">
               <p className="text-sm text-blue-900">{q.explanation}</p>
             </div>
+          )}
+          {showAnswer && !isCorrect && (
+            <Button
+              onClick={() => markMastered(q.id)}
+              className="mt-3 w-auto"
+            >
+              <Check className="mr-2 h-4 w-4" /> Ya dominada, no repetir
+            </Button>
           )}
         </CardContent>
         <CardFooter className="pt-4">

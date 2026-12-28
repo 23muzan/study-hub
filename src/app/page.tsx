@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { GraduationCap, FileText, Clock, Film, Sparkles, LayoutGrid, Menu, X, ShieldCheck, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,11 +8,12 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { MultimodalUpload } from "@/components/multimodal-upload";
 import { ExamMode } from "@/components/exam-mode";
-import { Flashcards3D } from "@/components/flashcards3d";
 import { ExecutiveSummary } from "@/components/executive-summary";
+import { Flashcards3D } from "@/components/flashcards3d";
 import { PDFExport } from "@/components/pdf-export";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { createSupabaseBrowser } from "@/lib/supabase-browser";
 
 type Tab = "generar" | "examen" | "resumen" | "flashcards";
 
@@ -24,19 +25,25 @@ interface Question {
   explanation: string;
 }
 
+interface ExamResult {
+  score: number;
+  total: number;
+  percentage: number;
+  grade: number;
+  answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<Tab>("generar");
   const [subject, setSubject] = useState("");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [summary, setSummary] = useState("");
-  const [examResult, setExamResult] = useState<{
-    score: number;
-    total: number;
-    percentage: number;
-    grade: number;
-  } | null>(null);
+  const [examResult, setExamResult] = useState<ExamResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
+  const [supabaseReady, setSupabaseReady] = useState(false);
 
   const flashcards = useMemo(() => {
     return questions.map((q) => ({
@@ -46,6 +53,54 @@ export default function HomePage() {
       subject,
     }));
   }, [questions, subject]);
+
+  const supabase = createSupabaseBrowser();
+
+  useEffect(() => {
+    setSupabaseReady(!!supabase);
+    if (!supabase) return;
+
+    // Obtener la sesión actual para saber si hay usuario logueado
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        setUser({ id: data.session.user.id, email: data.session.user.email ?? null });
+        // Crear/actualizar perfil al registrarse / iniciar sesión
+        supabase
+          .from("profiles")
+          .upsert({
+            id: data.session.user.id,
+            email: data.session.user.email ?? null,
+            full_name: data.session.user.user_metadata?.full_name ?? null,
+          })
+          .then(() => {});
+      } else {
+        setUser(null);
+      }
+    });
+
+    // Escuchar cambios de sesión (login / logout)
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session?.user) {
+        setUser({ id: session.user.id, email: session.user.email ?? null });
+        supabase
+          .from("profiles")
+          .upsert({
+            id: session.user.id,
+            email: session.user.email ?? null,
+            full_name: session.user.user_metadata?.full_name ?? null,
+          })
+          .then(() => {});
+      } else if (event === "SIGNED_OUT") {
+        setUser(null);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [supabase]);
 
   const generateTest = useCallback(async (params: {
     notes: string;
@@ -106,14 +161,68 @@ export default function HomePage() {
     }
   }, []);
 
-  const handleExamFinish = (result: {
-    score: number;
-    total: number;
-    percentage: number;
-    grade: number;
-  }) => {
+  const handleExamFinish = useCallback(async (result: ExamResult) => {
     setExamResult(result);
-  };
+
+    // Guardado automático en Supabase si hay usuario logueado
+    if (!supabase || !user) return;
+
+    setSaving(true);
+    try {
+      // 1. Insertar el test
+      const { data: testData, error: testErr } = await supabase
+        .from("tests")
+        .insert({
+          user_id: user.id,
+          title: `Examen: ${subject}`,
+          subject,
+          score: Math.round(result.score),
+          total_questions: result.total,
+        })
+        .select("id")
+        .single();
+
+      if (testErr) throw testErr;
+      const testId = testData.id;
+
+      // 2. Insertar las preguntas del test
+      const testQuestions = questions.map((q, i) => ({
+        test_id: testId,
+        question: q.question,
+        options: q.options,
+        correct_answer: q.correctAnswer,
+        user_answer: result.answers[i]?.userAnswer ?? null,
+        is_correct: result.answers[i]?.correct ?? null,
+        explanation: q.explanation,
+      }));
+      if (testQuestions.length > 0) {
+        const { error: tqErr } = await supabase.from("test_questions").insert(testQuestions);
+        if (tqErr) throw tqErr;
+      }
+
+      // 3. Insertar las preguntas falladas en failed_questions
+      const failed = questions.filter((_, i) => !result.answers[i]?.correct);
+      if (failed.length > 0) {
+        const failedRows = failed.map((q, i) => ({
+          user_id: user.id,
+          question: q.question,
+          options: q.options,
+          correct_answer: q.correctAnswer,
+          user_answer: result.answers.find((_, idx) => questions[idx] === q)?.userAnswer ?? null,
+          explanation: q.explanation,
+          subject,
+          reviewed: false,
+        }));
+        const { error: fqErr } = await supabase.from("failed_questions").insert(failedRows);
+        if (fqErr) throw fqErr;
+      }
+    } catch (err) {
+      console.error("Error guardando en Supabase:", err);
+      // No mostramos error al usuario para no interrumpir la experiencia
+    } finally {
+      setSaving(false);
+    }
+  }, [supabase, user, subject, questions]);
 
   const tabs: Array<{ key: Tab; label: string; icon: React.ElementType }> = [
     { key: "generar", label: "Generar", icon: FileText },
@@ -266,6 +375,11 @@ export default function HomePage() {
                   {examResult.percentage}% de dominio del tema
                 </div>
               </CardContent>
+              {saving && (
+                <div className="mt-3 p-2 rounded bg-secondary/50 text-xs text-muted-foreground text-center">
+                  Guardando resultado en tu perfil…
+                </div>
+              )}
             </Card>
           </div>
         </div>

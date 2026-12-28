@@ -3,7 +3,6 @@ compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = ".vercel/output/static"
 
-[vars]
-NEXT_PUBLIC_SUPABASE_URL = ""
-NEXT_PUBLIC_SUPABASE_ANON_KEY = ""
-GEMINI_API_KEY = ""
+# Las variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY y
+# GEMINI_API_KEY) se configuran en Cloudflare Pages → Settings → Variables and secrets.
+# No las declares aquí: un bloque [vars] sobrescribe las del panel.

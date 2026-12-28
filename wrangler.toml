@@ -1,12 +1,7 @@
 name = "study-hub"
-compatibility_date = "2026-12-28"
-pages_build_output_dir = ".next"
-observability = {
-  enabled = true
-}
-
-[[observability.metrics]]
-name = "cloudflare_network_connections"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = ".vercel/output/static"
 
 [vars]
 NEXT_PUBLIC_SUPABASE_URL = ""

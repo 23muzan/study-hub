@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
+  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link" | "glow";
   size?: "default" | "sm" | "lg" | "icon";
   asChild?: boolean;
 }
@@ -17,6 +17,7 @@ const variants = {
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
   ghost: "hover:bg-muted hover:text-muted-foreground",
   link: "text-primary underline-offset-4 hover:underline",
+  glow: "bg-primary text-primary-foreground shadow-lg shadow-primary/40 hover:shadow-primary/60 hover:bg-primary/90",
 };
 
 const sizes = {

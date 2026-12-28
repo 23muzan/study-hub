@@ -7,8 +7,50 @@ import { Navbar } from "@/components/navbar";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "StudyHub - Estudio inteligente",
-  description: "Genera tests, flashcards y repasos con IA. App EdTech gratuita y móvil primera.",
+  title: {
+    template: "%s | StudyHub",
+    default: "StudyHub - Estudio inteligente",
+  },
+  description:
+    "Genera tests, flashcards y resúmenes con IA. App EdTech gratuita y móvil primera para el sistema educativo español.",
+  keywords: [
+    "estudio",
+    "test",
+    "flashcards",
+    "resumen",
+    "ia",
+    "educación",
+    "gemini",
+    "supabase",
+    "español",
+  ],
+  authors: [{ name: "StudyHub" }],
+  openGraph: {
+    title: "StudyHub - Estudio inteligente",
+    description:
+      "Genera tests, flashcards y resúmenes con IA. Gratis, móvil primero y 100 % Edge Runtime.",
+    type: "website",
+    locale: "es_ES",
+    siteName: "StudyHub",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "StudyHub",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "StudyHub - Estudio inteligente",
+    description:
+      "Genera tests, flashcards y resúmenes con IA. Gratis y móvil primero.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({

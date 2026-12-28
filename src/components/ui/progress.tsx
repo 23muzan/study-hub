@@ -23,7 +23,7 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
       {...props}
     >
       <div
-        className="flex-1 bg-primary transition-all duration-500 ease-out"
+        className="flex-1 bg-primary transition-all duration-700 ease-out"
         style={{ width: `${value || 0}%` }}
       />
     </div>

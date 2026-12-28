@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Play, Pause, RefreshCw, Timer, Trash2, CheckCircle2, AlertCircle, FileText } from "lucide-react";
+import { Play, RefreshCw, Timer, CheckCircle2, AlertCircle, FileText, ChevronLeft, ChevronRight, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -26,12 +26,13 @@ interface ExamModeProps {
     grade: number;
     answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
   }) => void;
+  onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
 const QUESTION_COUNTS = [5, 10, 15, 20];
 const DIFFICULTIES: Difficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
-export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
+export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProps) {
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<Difficulty>("Examen");
   const [penalty, setPenalty] = useState(false);
@@ -102,9 +103,12 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
 
   if (phase === "setup") {
     return (
-      <Card className="rounded-2xl border-glow p-6 md:p-8 shadow-sm">
+      <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl variant='border-glow'">
         <CardHeader>
-          <CardTitle className="text-xl font-bold">Modo Examen</CardTitle>
+          <div className="flex items-center gap-2 mb-3">
+            <Film className="h-5 w-5 text-primary" />
+            <CardTitle className="text-xl font-bold">Modo Examen</CardTitle>
+          </div>
           <CardDescription>
             Simula un examen real del sistema español con cronómetro y puntuación sobre 10.
           </CardDescription>
@@ -138,7 +142,7 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
                     key={d}
                     onClick={() => setDifficulty(d)}
                     className={cn(
-                      "w-full text-left rounded-lg px-3 py-2 text-sm font-medium transition-all border",
+                      "w-full text-left rounded-xl px-3 py-2 text-sm font-medium transition-all border",
                       difficulty === d
                         ? "bg-primary text-primary-foreground border-primary shadow-md"
                         : "bg-secondary text-secondary-foreground border-border hover:bg-muted",
@@ -151,7 +155,7 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
             </div>
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
               <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Reglas</label>
-              <div className="flex items-center gap-3 p-3 rounded-lg border border-input bg-secondary/50">
+              <div className="flex items-center gap-3 p-4 rounded-xl border border-input bg-secondary/40">
                 <input
                   type="checkbox"
                   checked={penalty}
@@ -165,16 +169,16 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
               </p>
             </div>
           </div>
-          <div className="bg-card/50 rounded-xl p-4 border border-border/50">
+          <div className="bg-card/50 rounded-2xl p-4 border border-border/50">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm font-medium">{examQuestions.length} preguntas</span>
-              <span className="text-sm font-mono">{totalSeconds}s estimados</span>
+              <span className="text-sm font-mono text-muted-foreground">{totalSeconds}s estimados</span>
             </div>
-            <Progress value={100} className="h-1.5" />
+            <Progress value={100} className="h-2" />
           </div>
         </CardContent>
         <CardFooter>
-          <Button onClick={startExam} className="w-full">
+          <Button onClick={startExam} className="w-full py-3 text-lg variant-glow">
             <Play className="h-4 w-4 mr-2" /> Iniciar examen
           </Button>
         </CardFooter>
@@ -189,9 +193,10 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
           <div className="flex items-center gap-2">
             <Timer className="h-5 w-5 text-muted-foreground" />
             <span className="font-mono font-bold text-lg">{mins.toString().padStart(2, "0")}:{secs.toString().padStart(2, "0")}</span>
+            {timeLeft <= 30 && <span className="text-destructive font-bold animate-pulse">{timeLeft <= 10 ? "⚡" : ""}</span>}
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={penalty ? "warning" : "secondary"} className="text-xs">
+            <Badge variant={penalty ? "warning" : "secondary"} className="text-xs font-bold">
               {penalty ? "Penalización: ON" : "Sin penalización"}
             </Badge>
             <Button variant="outline" size="sm" onClick={skipTimer}>
@@ -199,12 +204,12 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
             </Button>
           </div>
         </div>
-        <Progress value={progress} className="h-2" />
+        <Progress value={progress} className="h-2.5" />
         <div className="text-xs text-muted-foreground text-right">
           Pregunta {current + 1} de {examQuestions.length}
         </div>
 
-        <Card className="rounded-2xl border-glow p-6 md:p-8 shadow-sm min-h-[400px]">
+        <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl min-h-[420px] variant='border-glow'">
           <CardHeader>
             <CardTitle className="text-lg font-bold">{q.question}</CardTitle>
           </CardHeader>
@@ -238,7 +243,7 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
                 if (current < examQuestions.length - 1) setCurrent(current + 1);
                 else finishExam();
               }}
-              className="w-full"
+              className="w-full py-3 text-lg"
             >
               {current < examQuestions.length - 1 ? "Siguiente pregunta" : "Finalizar examen"}
             </Button>
@@ -267,32 +272,38 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
   }, []);
 
   return (
-    <Card className="rounded-2xl border-glow p-6 md:p-8 shadow-sm animate-scale-in">
+    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl animate-scale-in variant='border-glow'">
       <CardHeader className="pb-4">
         <div className="flex items-center gap-3">
-          {grade >= 7 ? <CheckCircle2 className="h-6 w-6 text-green-500" /> : <AlertCircle className="h-6 w-6 text-amber-500" />}
+          {grade >= 7 ? (
+            <CheckCircle2 className="h-6 w-6 text-green-500" />
+          ) : (
+            <AlertCircle className="h-6 w-6 text-amber-500" />
+          )}
           <div>
             <CardTitle className="text-xl font-bold">Examen finalizado</CardTitle>
             <CardDescription>{subject}</CardDescription>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-4">
           {[ { label: "Nota", value: grade.toFixed(1) + "/10", color: "text-primary" },
             { label: "Aciertos", value: correct, color: "text-green-600" },
             { label: "Fallos", value: wrong, color: "text-red-600" },
             { label: "Porcentaje", value: percentage + "%", color: "text-amber-600" } ].map((stat, i) => (
-            <div key={i} className="rounded-xl p-4 bg-secondary/50 border border-border/50 text-center">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{stat.label}</p>
-              <p className="text-2xl font-bold {stat.color}">{stat.value}</p>
+            <div key={i} className="rounded-2xl p-5 bg-secondary/40 border border-border/50 text-center">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+                {stat.label}
+              </p>
+              <p className="text-3xl font-bold {stat.color}">{stat.value}</p>
             </div>
           ))}
         </div>
         <div className="space-y-3">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Repaso de respuestas</p>
           {details.map((d, i) => (
-            <div key={i} className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-secondary/50">
+            <div key={i} className="flex items-center justify-between p-4 rounded-xl border border-border/50 bg-secondary/40">
               <div className="flex items-center gap-3">
                 <span className="font-mono text-xs font-bold">{String.fromCharCode(65 + i)}</span>
                 <p className="text-sm line-clamp-1">{d.q.question}</p>
@@ -313,7 +324,7 @@ export function ExamMode({ questions, subject, onFinish }: ExamModeProps) {
         </div>
       </CardContent>
       <CardFooter>
-        <Button onClick={() => setPhase("setup")} className="w-full">
+        <Button onClick={() => setPhase("setup")} className="w-full py-3 text-lg">
           <FileText className="h-4 w-4 mr-2" /> Nuevo examen
         </Button>
       </CardFooter>

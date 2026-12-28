@@ -1,7 +1,7 @@
 ﻿"use client";
 
-import { useState } from "react";
-import { FileText, Sparkles, CheckCircle } from "lucide-react";
+import { useState, useCallback } from "react";
+import { FileText, Sparkles, CheckCircle, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,14 +12,15 @@ interface ExecutiveSummaryProps {
   notes?: string;
   questions?: Array<{ question: string; explanation: string }>;
   onGenerateSummary: (params: { subject: string; notes?: string }) => Promise<string>;
+  onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary }: ExecutiveSummaryProps) {
+export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary, onToast }: ExecutiveSummaryProps) {
   const [summary, setSummary] = useState("");
   const [generating, setGenerating] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const generate = async () => {
+  const generate = useCallback(async () => {
     setGenerating(true);
     try {
       const text = await onGenerateSummary({ subject, notes });
@@ -27,26 +28,27 @@ export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary 
     } finally {
       setGenerating(false);
     }
-  };
+  }, [subject, notes, onGenerateSummary]);
 
   return (
-    <Card className="rounded-2xl border-glow p-6 md:p-8 shadow-sm">
+    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl" data-variant="border-glow">
       <CardHeader className="pb-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" />
             <CardTitle className="text-xl font-bold">Resumen ejecutivo</CardTitle>
-            <CardDescription>Puntos clave del tema estructurados para repasar rapido.</CardDescription>
           </div>
-          <Badge variant={summary ? "success" : "outline"} className="text-xs">
+          <Badge variant={summary ? "success" : "outline"} className="text-xs font-bold">
             {summary ? "Listo" : "Vacio"}
           </Badge>
         </div>
+        <CardDescription>Puntos clave del tema estructurados para repasar rapido.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         {!summary && (
-          <div className="flex items-center justify-center py-10 text-muted-foreground">
-            <Sparkles className="h-5 w-5 mr-2 opacity-50" />
-            <span>Genera un resumen con IA para ver los puntos clave aqui.</span>
+          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground animate-enter">
+            <Sparkles className="h-8 w-8 mb-3 text-primary opacity-40" />
+            <p>Genera un resumen con IA para ver los puntos clave aqui.</p>
           </div>
         )}
         {summary && (
@@ -71,14 +73,14 @@ export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary 
               ))}
             </div>
             {!expanded && (
-              <button onClick={() => setExpanded(true)} className="text-xs text-primary underline underline-offset-4 hover:text-primary/80">
+              <button onClick={() => setExpanded(true)} className="text-xs text-primary underline underline-offset-4 hover:text-primary/80 transition-colors">
                 Ver todo
               </button>
             )}
           </div>
         )}
         {summary && questions && questions.length > 0 && (
-          <div className="rounded-lg border border-border/50 bg-secondary/40 p-3">
+          <div className="rounded-xl border border-border/50 bg-secondary/40 p-4">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
               Relacionado con el examen generado
             </p>
@@ -90,7 +92,11 @@ export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary 
       </CardContent>
       <CardFooter>
         {!summary ? (
-          <Button onClick={generate} disabled={generating} className="w-full">
+          <Button
+            onClick={generate}
+            disabled={generating}
+            className="w-full py-3 text-lg variant-glow"
+          >
             {generating ? (
               <>
                 <Sparkles className="h-4 w-4 animate-spin mr-2" />
@@ -104,8 +110,8 @@ export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary 
             )}
           </Button>
         ) : (
-          <Button variant="outline" onClick={() => window.print()} className="w-full">
-            <FileText className="h-4 w-4 mr-2" /> <span>Imprimir resumen</span>
+          <Button variant="outline" onClick={() => window.print()} className="w-full py-3 text-lg">
+            <Printer className="h-4 w-4 mr-2" /> Imprimir resumen
           </Button>
         )}
       </CardFooter>

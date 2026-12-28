@@ -1,11 +1,26 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { GraduationCap, FileText, Clock, Film, Sparkles, LayoutGrid, Menu, X, ShieldCheck, RefreshCw } from "lucide-react";
+import {
+  GraduationCap,
+  FileText,
+  Clock,
+  Film,
+  Sparkles,
+  LayoutGrid,
+  ShieldCheck,
+  RefreshCw,
+  Download,
+  Printer,
+  Image,
+  FileType,
+  Zap,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Toast } from "@/components/ui/toast";
 import { MultimodalUpload } from "@/components/multimodal-upload";
 import { ExamMode } from "@/components/exam-mode";
 import { ExecutiveSummary } from "@/components/executive-summary";
@@ -33,6 +48,13 @@ interface ExamResult {
   answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
 }
 
+interface ToastState {
+  open: boolean;
+  title: string;
+  description: string;
+  variant: "default" | "destructive" | "success" | "info";
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<Tab>("generar");
   const [subject, setSubject] = useState("");
@@ -44,6 +66,7 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   const flashcards = useMemo(() => {
     return questions.map((q) => ({
@@ -60,11 +83,9 @@ export default function HomePage() {
     setSupabaseReady(!!supabase);
     if (!supabase) return;
 
-    // Obtener la sesión actual para saber si hay usuario logueado
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         setUser({ id: data.session.user.id, email: data.session.user.email ?? null });
-        // Crear/actualizar perfil al registrarse / iniciar sesión
         supabase
           .from("profiles")
           .upsert({
@@ -78,7 +99,6 @@ export default function HomePage() {
       }
     });
 
-    // Escuchar cambios de sesión (login / logout)
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
@@ -101,6 +121,11 @@ export default function HomePage() {
       subscription.unsubscribe();
     };
   }, [supabase]);
+
+  const showToast = (title: string, description: string, variant: ToastState["variant"] = "default") => {
+    setToast({ open: true, title, description, variant });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   const generateTest = useCallback(async (params: {
     notes: string;
@@ -133,8 +158,10 @@ export default function HomePage() {
       setSummary("");
       setExamResult(null);
       setActiveTab("examen");
+      showToast("Test generado", `Se han creado ${qs.length} preguntas para ${params.subject}.`, "success");
     } catch (err) {
       setError("No se pudo generar el test. Intenta de nuevo.");
+      showToast("Error", "No se pudo generar el test. Intenta de nuevo.", "destructive");
     } finally {
       setLoading(false);
     }
@@ -152,9 +179,11 @@ export default function HomePage() {
       const data = await res.json();
       const text = data.summary || "";
       setSummary(text);
+      showToast("Resumen listo", "Puntos clave generados con IA.", "success");
       return text;
     } catch (err) {
       setError("No se pudo generar el resumen.");
+      showToast("Error", "No se pudo generar el resumen.", "destructive");
       return "";
     } finally {
       setLoading(false);
@@ -164,12 +193,10 @@ export default function HomePage() {
   const handleExamFinish = useCallback(async (result: ExamResult) => {
     setExamResult(result);
 
-    // Guardado automático en Supabase si hay usuario logueado
     if (!supabase || !user) return;
 
     setSaving(true);
     try {
-      // 1. Insertar el test
       const { data: testData, error: testErr } = await supabase
         .from("tests")
         .insert({
@@ -185,7 +212,6 @@ export default function HomePage() {
       if (testErr) throw testErr;
       const testId = testData.id;
 
-      // 2. Insertar las preguntas del test
       const testQuestions = questions.map((q, i) => ({
         test_id: testId,
         question: q.question,
@@ -200,15 +226,15 @@ export default function HomePage() {
         if (tqErr) throw tqErr;
       }
 
-      // 3. Insertar las preguntas falladas en failed_questions
       const failed = questions.filter((_, i) => !result.answers[i]?.correct);
       if (failed.length > 0) {
-        const failedRows = failed.map((q, i) => ({
+        const failedRows = failed.map((q) => ({
           user_id: user.id,
           question: q.question,
           options: q.options,
           correct_answer: q.correctAnswer,
-          user_answer: result.answers.find((_, idx) => questions[idx] === q)?.userAnswer ?? null,
+          user_answer:
+            result.answers.find((_, idx) => questions[idx] === q)?.userAnswer ?? null,
           explanation: q.explanation,
           subject,
           reviewed: false,
@@ -216,13 +242,18 @@ export default function HomePage() {
         const { error: fqErr } = await supabase.from("failed_questions").insert(failedRows);
         if (fqErr) throw fqErr;
       }
+
+      showToast(
+        "Resultado guardado",
+        `Nota ${result.grade.toFixed(1)}/10 guardada en tu historial.`,
+        "success",
+      );
     } catch (err) {
       console.error("Error guardando en Supabase:", err);
-      // No mostramos error al usuario para no interrumpir la experiencia
     } finally {
       setSaving(false);
     }
-  }, [supabase, user, subject, questions]);
+  }, [supabase, user, subject, questions, showToast]);
 
   const tabs: Array<{ key: Tab; label: string; icon: React.ElementType }> = [
     { key: "generar", label: "Generar", icon: FileText },
@@ -234,40 +265,65 @@ export default function HomePage() {
   const hasQuestions = questions.length > 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-0">
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-24 right-4 z-50 w-full max-w-md">
+          <Toast
+            open={!!toast}
+            onOpenChange={() => setToast(null)}
+            variant={toast.variant}
+            title={toast.title}
+            description={toast.description}
+            className="border border-border/50"
+          />
+        </div>
+      )}
+
       {/* Hero */}
-      <div className="rounded-2xl border-glow p-6 md:p-10 shadow-sm relative overflow-hidden">
-        <div className="absolute -inset-px blur-2xl bg-gradient-to-tr from-primary/20 to-transparent opacity-50 dark:from-primary/30"></div>
-        <div className="relative z-10 max-w-3xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-6">
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+      <div className="relative rounded-3xl border-glow p-6 md:p-12 shadow-2xl overflow-hidden animate-enter">
+        <div className="absolute -inset-px blur-[80px] bg-gradient-to-tr from-primary/20 via-transparent to-transparent opacity-60 dark:from-primary/30"></div>
+        <div className="absolute -inset-px blur-[60px] bg-gradient-to-bl from-amber-500/10 to-transparent opacity-40 dark:from-amber-500/5"></div>
+        <div className="relative z-10 max-w-4xl">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-4 animate-pulse-soft">
+                <Zap className="h-3 w-3" /> Gratis · 0 €
+              </div>
+              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground text-balance leading-tight">
                 StudyHub <span className="text-primary">Pro</span>
               </h1>
-              <p className="text-muted-foreground mt-2 text-lg">
-                Genera tests, flashcards y resúmenes con IA. Gratis, móvil primero y 100 % Edge Runtime.
+              <p className="text-lg text-muted-foreground mt-4 max-w-xl leading-relaxed">
+                Genera tests, flashcards y resúmenes con IA. Sube apuntes, fotos de la pizarra o pega texto.
+                Diseñado para estudiantes del sistema educativo español.
               </p>
             </div>
             <div className="flex gap-2">
-              <Link href="/dashboard" className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-colors">
+              <Link
+                href="/dashboard"
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-all"
+              >
                 <GraduationCap className="h-4 w-4" /> Panel
               </Link>
-              <Link href="/review-failures" className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-colors">
+              <Link
+                href="/review-failures"
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-all"
+              >
                 <ShieldCheck className="h-4 w-4" /> Repaso
               </Link>
             </div>
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-1 rounded-lg border border-border/50 bg-secondary/40 p-1">
+          <div className="flex gap-1 rounded-2xl border border-border/50 bg-secondary/40 p-1">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
                 className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all",
+                  "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all",
                   activeTab === tab.key
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/30",
                 )}
               >
@@ -280,118 +336,175 @@ export default function HomePage() {
       </div>
 
       {error && (
-        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+        <div className="rounded-xl p-4 bg-destructive/5 border border-destructive/10 text-sm text-destructive animate-enter">
           {error}
         </div>
       )}
 
-      {/* Tab: Generar */}
-      {activeTab === "generar" && (
-        <MultimodalUpload
-          onGenerate={generateTest}
-        />
-      )}
+      <div className="space-y-8">
+        {/* Tab: Generar */}
+        {activeTab === "generar" && (
+          <MultimodalUpload
+            onGenerate={generateTest}
+            onToast={showToast}
+          />
+        )}
 
-      {/* Tab: Examen */}
-      {activeTab === "examen" && hasQuestions && (
-        <ExamMode
-          questions={questions}
-          subject={subject}
-          onFinish={handleExamFinish}
-        />
-      )}
+        {/* Tab: Examen */}
+        {activeTab === "examen" && hasQuestions && (
+          <ExamMode
+            questions={questions}
+            subject={subject}
+            onFinish={handleExamFinish}
+            onToast={showToast}
+          />
+        )}
 
-      {/* Tab: Resumen */}
-      {activeTab === "resumen" && hasQuestions && (
-        <ExecutiveSummary
-          subject={subject}
-          notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
-          questions={questions}
-          onGenerateSummary={generateSummary}
-        />
-      )}
+        {/* Tab: Resumen */}
+        {activeTab === "resumen" && hasQuestions && (
+          <ExecutiveSummary
+            subject={subject}
+            notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
+            questions={questions}
+            onGenerateSummary={generateSummary}
+            onToast={showToast}
+          />
+        )}
 
-      {/* Tab: Flashcards */}
-      {activeTab === "flashcards" && hasQuestions && (
-        <Flashcards3D
-          cards={flashcards}
-          subject={subject}
-        />
-      )}
+        {/* Tab: Flashcards */}
+        {activeTab === "flashcards" && hasQuestions && (
+          <Flashcards3D
+            cards={flashcards}
+            subject={subject}
+            onToast={showToast}
+          />
+        )}
 
-      {/* Estados vacíos para pestañas que requieren preguntas generadas */}
-      {activeTab !== "generar" && !hasQuestions && (
-        <Card className="rounded-2xl border-glow p-12 text-center shadow-sm">
-          <CardContent className="space-y-4">
-            <Sparkles className="h-10 w-10 text-primary mx-auto opacity-20" />
-            <CardTitle className="text-xl font-bold">Genera tu primer test</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              Ve a la pestaña <strong>Generar</strong>, sube tus apuntes o pega el texto, y desbloquea el examen, el resumen y las flashcards.
-            </CardDescription>
-          </CardContent>
-          <CardFooter>
-            <Button onClick={() => setActiveTab("generar")} className="w-full">
-              Ir a Generar
-            </Button>
-          </CardFooter>
-        </Card>
-      )}
+        {/* Estados vacíos */}
+        {activeTab !== "generar" && !hasQuestions && (
+          <Card className="rounded-3xl border-glow p-12 text-center shadow-2xl animate-enter">
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-center">
+                <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary mb-4">
+                  <Sparkles className="h-8 w-8" />
+                </div>
+              </div>
+              <CardTitle className="text-2xl font-bold">Genera tu primer test</CardTitle>
+              <CardDescription className="text-muted-foreground max-w-md mx-auto">
+                Ve a la pestaña <strong className="text-foreground">Generar</strong>, sube tus apuntes o pega el texto,
+                y desbloquea el examen, el resumen y las flashcards.
+              </CardDescription>
+            </CardContent>
+            <CardFooter>
+              <Button
+                onClick={() => setActiveTab("generar")}
+                className="w-full py-3 text-lg variant-glow"
+              >
+                <FileType className="h-4 w-4 mr-2" /> Ir a Generar
+              </Button>
+            </CardFooter>
+          </Card>
+        )}
 
-      {/* Resultados de examen y exportación */}
-      {examResult && questions.length > 0 && (
-        <div className="grid gap-6 md:grid-cols-12">
-          <div className="md:col-span-4 lg:col-span-3">
-            <PDFExport
-              title={`Examen: ${subject}`}
-              subject={subject}
-              questions={questions}
-              results={examResult}
-            />
-          </div>
-          <div className="md:col-span-8 lg:col-span-9">
-            <Card className="rounded-2xl border-glow p-6 md:p-8 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-xl font-bold">Resultado del examen</CardTitle>
-                <CardDescription>
-                  Tu puntuación final y detalle de respuestas.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid gap-4 md:grid-cols-4">
-                  {[
-                    { label: "Nota", value: examResult.grade.toFixed(1) + "/10", color: "text-primary" },
-                    { label: "Aciertos", value: `${Math.round(examResult.score)}`, color: "text-green-600" },
-                    { label: "Total", value: examResult.total, color: "text-muted-foreground" },
-                    { label: "Porcentaje", value: examResult.percentage + "%", color: "text-amber-600" },
-                  ].map((stat, i) => (
-                    <div key={i} className="rounded-xl p-4 bg-secondary/50 border border-border/50 text-center">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{stat.label}</p>
-                      <p className="text-2xl font-bold {stat.color}">{stat.value}</p>
+        {/* Resultados de examen y exportación */}
+        {examResult && questions.length > 0 && (
+          <div className="grid gap-8 md:grid-cols-12 animate-enter">
+            <div className="md:col-span-4 lg:col-span-3">
+              <PDFExport
+                title={`Examen: ${subject}`}
+                subject={subject}
+                questions={questions}
+                results={examResult}
+                onToast={showToast}
+              />
+            </div>
+            <div className="md:col-span-8 lg:col-span-9">
+              <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-xl font-bold">Resultado del examen</CardTitle>
+                      <CardDescription>
+                        Tu puntuación final y detalle de respuestas.
+                      </CardDescription>
                     </div>
-                  ))}
-                </div>
-                <Progress value={examResult.percentage} className="h-2" />
-                <div className="text-xs text-muted-foreground text-right mt-1">
-                  {examResult.percentage}% de dominio del tema
-                </div>
-              </CardContent>
-              {saving && (
-                <div className="mt-3 p-2 rounded bg-secondary/50 text-xs text-muted-foreground text-center">
-                  Guardando resultado en tu perfil…
-                </div>
-              )}
-            </Card>
+                    <Badge
+                      variant={
+                        examResult.grade >= 7 ? "success" : examResult.grade >= 5 ? "warning" : "destructive"
+                      }
+                      className="text-xs font-bold"
+                    >
+                      {examResult.grade >= 7 ? "Aprobado" : examResult.grade >= 5 ? "Suficiente" : "Suspenso"}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  <div className="grid gap-4 md:grid-cols-4">
+                    {[
+                      { label: "Nota", value: examResult.grade.toFixed(1) + "/10", color: "text-primary" },
+                      { label: "Aciertos", value: `${Math.round(examResult.score)}`, color: "text-green-600" },
+                      { label: "Total", value: examResult.total, color: "text-muted-foreground" },
+                      { label: "Porcentaje", value: examResult.percentage + "%", color: "text-amber-600" },
+                    ].map((stat, i) => (
+                      <div
+                        key={i}
+                        className="rounded-2xl p-5 bg-secondary/40 border border-border/50 text-center"
+                      >
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+                          {stat.label}
+                        </p>
+                        <p className="text-3xl font-bold {stat.color}">{stat.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Dominio del tema</span>
+                      <span className="font-medium">{examResult.percentage}%</span>
+                    </div>
+                    <Progress value={examResult.percentage} className="h-2.5" />
+                  </div>
+                  {saving && (
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 text-sm text-muted-foreground">
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Guardando resultado en tu perfil…
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {!examResult && questions.length > 0 && activeTab !== "generar" && activeTab !== "examen" && (
-        <div className="border-t border-border/50 pt-8">
-          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-4">
-            Ve a la pestaña Examen para realizar el test y ver tu resultado.
-          </p>
-        </div>
-      )}
+        {!examResult && questions.length > 0 && activeTab !== "generar" && activeTab !== "examen" && (
+          <div className="border-t border-border/50 pt-8">
+            <p className="text-xs text-muted-foreground uppercase tracking-wider mb-4">
+              Ve a la pestaña Examen para realizar el test y ver tu resultado.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function InfoIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </svg>
   );
 }

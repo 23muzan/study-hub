@@ -1,10 +1,10 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Printer, CheckCircle2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { buildPrintSheetHtml } from "@/lib/print-sheet";
 
 interface PDFExportProps {
   title: string;
@@ -26,12 +26,56 @@ interface PDFExportProps {
 
 export function PDFExport({ title, subject, questions, results, onToast }: PDFExportProps) {
   const [printed, setPrinted] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   const handlePrint = () => {
+    // Hoja de examen limpia en una ventana aparte (sin menús ni botones de la app).
+    const printWindow = window.open("", "_blank", "width=900,height=1000");
+    if (!printWindow) {
+      onToast?.(
+        "Ventana bloqueada",
+        "Permite las ventanas emergentes para imprimir o guardar el examen en PDF.",
+        "destructive"
+      );
+      return;
+    }
+
+    printWindow.document.open();
+    printWindow.document.write(
+      buildPrintSheetHtml({
+        title,
+        subject,
+        questions,
+        results: results ? { grade: results.grade } : undefined,
+      })
+    );
+    printWindow.document.close();
+
     setPrinted(true);
-    window.print();
-    setTimeout(() => setPrinted(false), 1500);
-    onToast?.("Imprimiendo", "Se abrira el dialogo de impresion para guardar como PDF.", "info");
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = setTimeout(() => setPrinted(false), 1500);
+
+    onToast?.(
+      "Preparando impresión",
+      "En el diálogo del navegador elige «Guardar como PDF» o tu impresora.",
+      "info"
+    );
+
+    // Da tiempo a que la ventana pinte la hoja antes de abrir el diálogo.
+    setTimeout(() => {
+      try {
+        printWindow.focus();
+        printWindow.print();
+      } catch {
+        // Si el navegador bloquea la impresión automática, el usuario puede usar Ctrl+P.
+      }
+    }, 150);
   };
 
   return (
@@ -42,7 +86,7 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
           <CardTitle className="text-xl font-bold">Exportar a PDF / Imprimir</CardTitle>
         </div>
         <CardDescription>
-          Genera una hoja de examen limpia con las preguntas y soluciones.
+          Genera una hoja de examen limpia con las preguntas y el solucionario.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -67,7 +111,7 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
             ))}
             {questions.length > 3 && (
               <p className="text-xs text-muted-foreground text-center italic">
-                Y {questions.length - 3} preguntas mas...
+                Y {questions.length - 3} preguntas más…
               </p>
             )}
           </div>
@@ -80,29 +124,24 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
         )}
       </CardContent>
       <CardFooter>
-        <div className="flex gap-2">
-          <Button
-            onClick={handlePrint}
-            disabled={printed}
-            className="flex-1 py-3 text-lg variant-glow"
-          >
-            {printed ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 mr-2" />
-                <span>Impreso</span>
-              </>
-            ) : (
-              <>
-                <Printer className="h-4 w-4 mr-2" />
-                <span>Imprimir / Guardar PDF</span>
-              </>
-            )}
-          </Button>
-          <Button variant="outline" className="flex-1 py-3 text-lg">
-            <Download className="h-4 w-4 mr-2" />
-            Descargar PDF
-          </Button>
-        </div>
+        <Button
+          type="button"
+          onClick={handlePrint}
+          disabled={printed || questions.length === 0}
+          className="flex-1 py-3 text-lg variant-glow"
+        >
+          {printed ? (
+            <>
+              <CheckCircle2 className="h-4 w-4 mr-2" />
+              <span>Hoja preparada</span>
+            </>
+          ) : (
+            <>
+              <Printer className="h-4 w-4 mr-2" />
+              <span>Imprimir / Guardar PDF</span>
+            </>
+          )}
+        </Button>
       </CardFooter>
     </Card>
   );

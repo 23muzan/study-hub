@@ -1,18 +1,14 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import {
   GraduationCap,
   FileText,
-  Clock,
   Film,
   Sparkles,
   LayoutGrid,
   ShieldCheck,
   RefreshCw,
-  Download,
-  Printer,
-  Image,
   FileType,
   Zap,
 } from "lucide-react";
@@ -46,6 +42,8 @@ interface ExamResult {
   percentage: number;
   grade: number;
   answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
+  /** IDs de las preguntas que realmente entraron en el examen. */
+  questionIds?: string[];
 }
 
 interface ToastState {
@@ -67,8 +65,14 @@ export default function HomePage() {
   const [errorActionLabel, setErrorActionLabel] = useState("Reintentar");
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
-  const [supabaseReady, setSupabaseReady] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const flashcards = useMemo(() => {
     return questions.map((q) => ({
@@ -82,7 +86,6 @@ export default function HomePage() {
   const supabase = createSupabaseBrowser();
 
   useEffect(() => {
-    setSupabaseReady(!!supabase);
     if (!supabase) return;
 
     supabase.auth.getSession().then(({ data }) => {
@@ -124,15 +127,21 @@ export default function HomePage() {
     };
   }, [supabase]);
 
-  const showToast = (title: string, description: string, variant: ToastState["variant"] = "default") => {
-    setToast({ open: true, title, description, variant });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const showToast = useCallback(
+    (title: string, description: string, variant: ToastState["variant"] = "default") => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setToast({ open: true, title, description, variant });
+      toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+    },
+    []
+  );
 
   async function generateTest(params: {
     notes: string;
     subject: string;
     file?: { name: string; mime: string; data: string } | null;
+    count?: string;
+    difficulty?: "Básico" | "Examen" | "Nivel Dios";
   }) {
     setLoading(true);
     setError("");
@@ -148,6 +157,8 @@ export default function HomePage() {
           notes: params.notes,
           subject: params.subject,
           file: params.file,
+          count: params.count,
+          difficulty: params.difficulty,
         }),
         signal: controller.signal,
       });
@@ -188,7 +199,7 @@ export default function HomePage() {
       }
 
       const data = await res.json();
-      const qs: Question[] = (data.questions || []).map((q: any, i: number) => ({
+      const qs: Question[] = (data.questions || []).map((q: Omit<Question, "id">, i: number) => ({
         id: String(i),
         question: q.question,
         options: q.options,
@@ -289,12 +300,33 @@ export default function HomePage() {
     }
   }
 
+  // Preguntas que realmente formaron parte del examen (para la hoja de exportación).
+  const examExportQuestions = useMemo(() => {
+    if (!examResult || questions.length === 0) return [];
+    const ids = examResult.questionIds;
+    if (!ids || ids.length === 0) return questions;
+    const used = new Set(ids);
+    return questions.filter((q) => used.has(q.id));
+  }, [examResult, questions]);
+
   const handleExamFinish = useCallback(async (result: ExamResult) => {
     setExamResult(result);
 
     if (!supabase || !user) return;
 
+    // ExamMode puede usar un subconjunto del test generado (p. ej. 10 de 20).
+    // Solo se guardan las preguntas que realmente formaron parte del examen.
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    const usedIds =
+      result.questionIds && result.questionIds.length > 0
+        ? result.questionIds
+        : questions.map((q) => q.id);
+    const usedQuestions = usedIds
+      .map((id) => byId.get(id))
+      .filter((q): q is Question => Boolean(q));
+
     setSaving(true);
+    let testId: string | null = null;
     try {
       const { data: testData, error: testErr } = await supabase
         .from("tests")
@@ -303,15 +335,15 @@ export default function HomePage() {
           title: `Examen: ${subject}`,
           subject,
           score: Math.round(result.score),
-          total_questions: result.total,
+          total_questions: usedQuestions.length,
         })
         .select("id")
         .single();
 
       if (testErr) throw testErr;
-      const testId = testData.id;
+      testId = testData.id;
 
-      const testQuestions = questions.map((q, i) => ({
+      const testQuestions = usedQuestions.map((q, i) => ({
         test_id: testId,
         question: q.question,
         options: q.options,
@@ -325,19 +357,20 @@ export default function HomePage() {
         if (tqErr) throw tqErr;
       }
 
-      const failed = questions.filter((_, i) => !result.answers[i]?.correct);
-      if (failed.length > 0) {
-        const failedRows = failed.map((q) => ({
+      const failedRows = usedQuestions
+        .map((q, i) => ({ q, answer: result.answers[i] }))
+        .filter(({ answer }) => !answer?.correct)
+        .map(({ q, answer }) => ({
           user_id: user.id,
           question: q.question,
           options: q.options,
           correct_answer: q.correctAnswer,
-          user_answer:
-            result.answers.find((_, idx) => questions[idx] === q)?.userAnswer ?? null,
+          user_answer: answer?.userAnswer ?? null,
           explanation: q.explanation,
           subject,
           reviewed: false,
         }));
+      if (failedRows.length > 0) {
         const { error: fqErr } = await supabase.from("failed_questions").insert(failedRows);
         if (fqErr) throw fqErr;
       }
@@ -349,6 +382,14 @@ export default function HomePage() {
       );
     } catch (err) {
       console.error("Error guardando en Supabase:", err);
+      // Best-effort: evita dejar un test huérfano si falló un paso posterior.
+      if (testId) {
+        try {
+          await supabase.from("tests").delete().eq("id", testId);
+        } catch {
+          // sin acción
+        }
+      }
       showToast(
         "No se pudo guardar",
         "Tu nota se ha calculado, pero no se pudo guardar en el historial. Inténtalo de nuevo.",
@@ -405,13 +446,13 @@ export default function HomePage() {
             <div className="flex gap-2">
               <Link
                 href="/dashboard"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-all"
+                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl border border-input bg-background text-xs sm:text-sm font-medium hover:bg-muted transition-all"
               >
                 <GraduationCap className="h-4 w-4" /> Panel
               </Link>
               <Link
                 href="/review-failures"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-input bg-background text-sm font-medium hover:bg-muted transition-all"
+                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl border border-input bg-background text-xs sm:text-sm font-medium hover:bg-muted transition-all"
               >
                 <ShieldCheck className="h-4 w-4" /> Repaso
               </Link>
@@ -530,7 +571,7 @@ export default function HomePage() {
               <PDFExport
                 title={`Examen: ${subject}`}
                 subject={subject}
-                questions={questions}
+                questions={examExportQuestions}
                 results={examResult}
                 onToast={showToast}
               />
@@ -559,7 +600,11 @@ export default function HomePage() {
                   <div className="grid gap-4 md:grid-cols-4">
                     {[
                       { label: "Nota", value: examResult.grade.toFixed(1) + "/10", color: "text-primary" },
-                      { label: "Aciertos", value: `${Math.round(examResult.score)}`, color: "text-green-600" },
+                      {
+                        label: "Aciertos",
+                        value: examResult.answers.filter((a) => a.correct).length,
+                        color: "text-green-600",
+                      },
                       { label: "Total", value: examResult.total, color: "text-muted-foreground" },
                       { label: "Porcentaje", value: examResult.percentage + "%", color: "text-amber-600" },
                     ].map((stat, i) => (
@@ -570,7 +615,7 @@ export default function HomePage() {
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
                           {stat.label}
                         </p>
-                        <p className="text-3xl font-bold {stat.color}">{stat.value}</p>
+                        <p className={cn("text-3xl font-bold", stat.color)}>{stat.value}</p>
                       </div>
                     ))}
                   </div>
@@ -602,26 +647,5 @@ export default function HomePage() {
         )}
       </div>
     </div>
-  );
-}
-
-function InfoIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="1em"
-      height="1em"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 16v-4" />
-      <path d="M12 8h.01" />
-    </svg>
   );
 }

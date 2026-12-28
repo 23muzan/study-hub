@@ -16,7 +16,7 @@ interface ExecutiveSummaryProps {
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function ExecutiveSummary({ subject, notes, questions, summary, onGenerateSummary, onToast }: ExecutiveSummaryProps) {
+export function ExecutiveSummary({ subject, notes, questions, summary, onGenerateSummary }: ExecutiveSummaryProps) {
   const [generating, setGenerating] = useState(false);
   const [expanded, setExpanded] = useState(false);
 

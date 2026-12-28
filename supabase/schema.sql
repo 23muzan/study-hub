@@ -100,6 +100,24 @@ create policy "failed_questions_update_own" on public.failed_questions
 create policy "failed_questions_delete_own" on public.failed_questions
   for delete using (auth.uid() = user_id);
 
+-- Permisos a nivel de tabla (necesarios además de RLS).
+-- Sin estos GRANT, Postgres devuelve "permission denied" aunque las políticas
+-- RLS permitan la operación. Se conceden solo los privilegios mínimos que usa
+-- la app; RLS sigue limitando cada fila al usuario autenticado.
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update on table public.profiles to authenticated;
+grant select, insert, delete on table public.tests to authenticated;
+grant select, insert on table public.test_questions to authenticated;
+grant select, insert, update, delete on table public.failed_questions to authenticated;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.tests,
+  public.test_questions,
+  public.failed_questions
+to service_role;
+
 -- Comentarios
 comment on table public.profiles is 'Perfiles de usuario autenticados';
 comment on table public.tests is 'Historial de tests realizados';

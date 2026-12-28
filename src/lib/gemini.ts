@@ -7,8 +7,15 @@ import { GoogleGenerativeAI, type Part } from "@google/generative-ai";
  */
 export const GEMINI_PRIMARY_MODEL = "gemini-2.5-flash";
 export const GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite";
+export const GEMINI_TIMEOUT_MS = 60_000;
 
-type GeminiInput = string | Array<string | Part>;
+export type GeminiInput = string | Array<string | Part>;
+
+/** Abstracción mínima para poder probar el respaldo sin llamar a la red. */
+export type GeminiRunner = (
+  model: string,
+  input: GeminiInput
+) => Promise<{ text: string }>;
 
 function getErrorStatus(err: unknown): number | undefined {
   if (!err || typeof err !== "object") return undefined;
@@ -41,19 +48,28 @@ export function shouldUseGeminiFallback(err: unknown): boolean {
   );
 }
 
+const defaultRunner: GeminiRunner = async (model, input) => {
+  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+  const generativeModel = genAI.getGenerativeModel({ model });
+  const result = await generativeModel.generateContent(input, {
+    timeout: GEMINI_TIMEOUT_MS,
+  });
+  return { text: result.response.text() };
+};
+
 /**
- * Ejecuta generateContent con gemini-2.5-flash y, si falla por 429/503,
+ * Ejecuta la generación con gemini-2.5-flash y, si falla por 429/503,
  * reintenta automáticamente una sola vez con gemini-2.5-flash-lite.
  */
 export async function generateGeminiText(
-  input: GeminiInput
+  input: GeminiInput,
+  options: { runner?: GeminiRunner } = {}
 ): Promise<{ text: string; model: string }> {
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+  const runner = options.runner ?? defaultRunner;
 
   try {
-    const primary = genAI.getGenerativeModel({ model: GEMINI_PRIMARY_MODEL });
-    const result = await primary.generateContent(input);
-    return { text: result.response.text(), model: GEMINI_PRIMARY_MODEL };
+    const result = await runner(GEMINI_PRIMARY_MODEL, input);
+    return { text: result.text, model: GEMINI_PRIMARY_MODEL };
   } catch (err) {
     if (!shouldUseGeminiFallback(err)) throw err;
 
@@ -61,8 +77,7 @@ export async function generateGeminiText(
       `[gemini] ${GEMINI_PRIMARY_MODEL} falló (${getErrorStatus(err) ?? "sin estado"}); usando respaldo ${GEMINI_FALLBACK_MODEL}.`
     );
 
-    const fallback = genAI.getGenerativeModel({ model: GEMINI_FALLBACK_MODEL });
-    const result = await fallback.generateContent(input);
-    return { text: result.response.text(), model: GEMINI_FALLBACK_MODEL };
+    const result = await runner(GEMINI_FALLBACK_MODEL, input);
+    return { text: result.text, model: GEMINI_FALLBACK_MODEL };
   }
 }

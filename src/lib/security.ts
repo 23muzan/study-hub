@@ -35,6 +35,19 @@ export const GenerateTestSchema = z.object({
 export type GenerateTestInput = z.infer<typeof GenerateTestSchema>;
 
 /**
+ * Esquema de una pregunta generada por Gemini. Se usa para validar la salida
+ * de la IA antes de devolverla al cliente.
+ */
+export const GeneratedQuestionSchema = z.object({
+  question: z.string().trim().min(1).max(2000),
+  options: z.array(z.string().trim().min(1).max(1000)).length(4),
+  correctAnswer: z.number().int().min(0).max(3),
+  explanation: z.string().trim().min(1).max(5000),
+});
+
+export const GeneratedQuestionsSchema = z.array(GeneratedQuestionSchema).min(1).max(30);
+
+/**
  * Esquema de validación para generar un resumen ejecutivo.
  */
 export const GenerateSummarySchema = z.object({
@@ -115,9 +128,9 @@ export function isOriginAllowed(origin: string): boolean {
   }
   try {
     const url = new URL(origin);
+    if (url.protocol !== "https:" || url.port !== "") return false;
     return (
-      url.protocol === "https:" &&
-      (url.hostname === PAGES_HOSTNAME || url.hostname.endsWith(`.${PAGES_HOSTNAME}`))
+      url.hostname === PAGES_HOSTNAME || url.hostname.endsWith(`.${PAGES_HOSTNAME}`)
     );
   } catch {
     return false;
@@ -127,15 +140,18 @@ export function isOriginAllowed(origin: string): boolean {
 /**
  * Cabeceras CORS restringidas.
  */
-export function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed = origin && isOriginAllowed(origin) ? origin : ALLOWED_ORIGINS[0];
-  return {
-    "Access-Control-Allow-Origin": allowed,
+export function corsHeaders(origin: string | null | undefined): Record<string, string> {
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
+  // Solo se emite Access-Control-Allow-Origin si el origen está permitido.
+  if (origin && isOriginAllowed(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 /**

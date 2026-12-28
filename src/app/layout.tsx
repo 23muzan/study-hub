@@ -7,6 +7,7 @@ import { Navbar } from "@/components/navbar";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://study-hub-3kp.pages.dev"),
   title: {
     template: "%s | StudyHub",
     default: "StudyHub - Estudio inteligente",

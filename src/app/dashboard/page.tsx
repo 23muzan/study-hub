@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { BookOpen, TrendingUp, Clock, CheckCircle2, Trash2, AlertCircle } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { BookOpen, TrendingUp, Clock, CheckCircle2, Trash2, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +63,7 @@ function round1(n: number): number {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [stats, setStats] = useState<SubjectStat[]>([]);
   const [recentTests, setRecentTests] = useState<TestRow[]>([]);
   const [globalAverage, setGlobalAverage] = useState(0);
@@ -69,107 +71,119 @@ export default function DashboardPage() {
   const [masteredCount, setMasteredCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const supabase = createSupabaseBrowser();
 
-  useEffect(() => {
+  const loadData = useCallback(async () => {
     if (!supabase) {
       setLoading(false);
       setError("Supabase no está configurado.");
       return;
     }
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!data.session?.user) {
-        setLoading(false);
-        return;
-      }
-
-      const userId = data.session.user.id;
-
-      const [testsRes, failedRes] = await Promise.all([
-        supabase
-          .from("tests")
-          .select("*")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("failed_questions")
-          .select("subject, reviewed")
-          .eq("user_id", userId),
-      ]);
-
-      if (testsRes.error) {
-        setError("No se pudieron cargar los tests.");
-        setLoading(false);
-        return;
-      }
-
-      const testsList = (testsRes.data || []) as TestRow[];
-      const failedList = !failedRes.error ? ((failedRes.data || []) as FailedRow[]) : [];
-
-      setRecentTests(testsList.slice(0, 6));
-      setTotalTests(testsList.length);
-
-      const percentages = testsList.map((t) =>
-        t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0
-      );
-      setGlobalAverage(
-        percentages.length
-          ? round1(percentages.reduce((a, b) => a + b, 0) / percentages.length)
-          : 0
-      );
-
-      const mastered = failedList.filter((f) => f.reviewed === true).length;
-      setMasteredCount(mastered);
-      setPendingCount(failedList.length - mastered);
-
-      // Estadísticas por asignatura (tests + preguntas falladas/dominadas)
-      const map = new Map<
-        string,
-        { scores: number[]; failed: number; count: number; mastered: number; pending: number }
-      >();
-
-      const ensure = (name: string) => {
-        if (!map.has(name)) {
-          map.set(name, { scores: [], failed: 0, count: 0, mastered: 0, pending: 0 });
-        }
-        return map.get(name)!;
-      };
-
-      testsList.forEach((t) => {
-        const entry = ensure(t.subject || "Sin asignatura");
-        const pct = t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0;
-        entry.scores.push(pct);
-        entry.count += 1;
-        entry.failed += Math.max(0, t.total_questions - t.score);
-      });
-
-      failedList.forEach((f) => {
-        const entry = ensure(f.subject || "Sin asignatura");
-        if (f.reviewed === true) entry.mastered += 1;
-        else entry.pending += 1;
-      });
-
-      const statsArray: SubjectStat[] = Array.from(map.entries()).map(([name, entry]) => ({
-        name,
-        average: entry.scores.length
-          ? round1(entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length)
-          : 0,
-        failed: entry.failed,
-        tests: entry.count,
-        mastered: entry.mastered,
-        pending: entry.pending,
-      }));
-
-      // Asignaturas con más tests primero
-      statsArray.sort((a, b) => b.tests - a.tests || b.pending - a.pending);
-
-      setStats(statsArray);
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session?.user) {
       setLoading(false);
+      router.replace("/login?redirectTo=/dashboard");
+      return;
+    }
+
+    const userId = sessionData.session.user.id;
+
+    const [testsRes, failedRes] = await Promise.all([
+      supabase
+        .from("tests")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("failed_questions")
+        .select("subject, reviewed")
+        .eq("user_id", userId),
+    ]);
+
+    if (testsRes.error) {
+      setError("No se pudieron cargar los tests.");
+      setLoading(false);
+      return;
+    }
+
+    setError("");
+    const testsList = (testsRes.data || []) as TestRow[];
+    const failedList = !failedRes.error ? ((failedRes.data || []) as FailedRow[]) : [];
+
+    setRecentTests(testsList.slice(0, 6));
+    setTotalTests(testsList.length);
+
+    const percentages = testsList.map((t) =>
+      t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0
+    );
+    setGlobalAverage(
+      percentages.length
+        ? round1(percentages.reduce((a, b) => a + b, 0) / percentages.length)
+        : 0
+    );
+
+    const mastered = failedList.filter((f) => f.reviewed === true).length;
+    setMasteredCount(mastered);
+    setPendingCount(failedList.length - mastered);
+
+    // Estadísticas por asignatura (tests + preguntas falladas/dominadas)
+    const map = new Map<
+      string,
+      { scores: number[]; failed: number; count: number; mastered: number; pending: number }
+    >();
+
+    const ensure = (name: string) => {
+      if (!map.has(name)) {
+        map.set(name, { scores: [], failed: 0, count: 0, mastered: 0, pending: 0 });
+      }
+      return map.get(name)!;
+    };
+
+    testsList.forEach((t) => {
+      const entry = ensure(t.subject || "Sin asignatura");
+      const pct = t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0;
+      entry.scores.push(pct);
+      entry.count += 1;
+      entry.failed += Math.max(0, t.total_questions - t.score);
     });
-  }, [supabase]);
+
+    failedList.forEach((f) => {
+      const entry = ensure(f.subject || "Sin asignatura");
+      if (f.reviewed === true) entry.mastered += 1;
+      else entry.pending += 1;
+    });
+
+    const statsArray: SubjectStat[] = Array.from(map.entries()).map(([name, entry]) => ({
+      name,
+      average: entry.scores.length
+        ? round1(entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length)
+        : 0,
+      failed: entry.failed,
+      tests: entry.count,
+      mastered: entry.mastered,
+      pending: entry.pending,
+    }));
+
+    // Asignaturas con más tests primero
+    statsArray.sort((a, b) => b.tests - a.tests || b.pending - a.pending);
+
+    setStats(statsArray);
+    setLoading(false);
+  }, [supabase, router]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  };
 
   const deleteTest = async (id: string) => {
     if (!window.confirm("¿Eliminar este test?")) return;
@@ -179,7 +193,7 @@ export default function DashboardPage() {
       setError("No se pudo eliminar el test.");
       return;
     }
-    window.location.reload();
+    await loadData();
   };
 
   if (loading) {
@@ -197,8 +211,8 @@ export default function DashboardPage() {
           <h1 className="text-3xl font-bold tracking-tight">Panel de estudio</h1>
           <p className="text-muted-foreground">Tu progreso por asignatura y notas recientes.</p>
         </div>
-        <Button onClick={() => window.location.reload()} className="hidden sm:inline-flex">
-          <BookOpen className="mr-2 h-4 w-4" /> Actualizar
+        <Button onClick={handleRefresh} disabled={refreshing} className="hidden sm:inline-flex">
+          <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "animate-spin")} /> Actualizar
         </Button>
       </div>
 
@@ -310,9 +324,10 @@ export default function DashboardPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => deleteTest(t.id)}
+                    onClick={() => void deleteTest(t.id)}
                     className="p-1"
                     title="Eliminar test"
+                    aria-label={`Eliminar test ${t.title}`}
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>

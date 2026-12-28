@@ -2,9 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useTheme } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { BookOpen, GraduationCap, ShieldCheck, LogOut, User, Mail } from "lucide-react";
+import { BookOpen, GraduationCap, ShieldCheck, LogOut, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
@@ -16,22 +15,16 @@ const navItems = [
 ];
 
 export function Navbar() {
-  const { theme } = useTheme();
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const supabase = createSupabaseBrowser();
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
+    if (!supabase) return;
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         setUser({ id: data.session.user.id, email: data.session.user.email ?? null });
       }
-      setLoading(false);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {

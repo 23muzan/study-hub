@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Check, RotateCcw, Trash2, CheckCircle2, Play, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
 import { ExamMode } from "@/components/exam-mode";
 
@@ -30,6 +31,7 @@ interface MiniQuestion {
 }
 
 export default function ReviewFailuresPage() {
+  const router = useRouter();
   const [failedQuestions, setFailedQuestions] = useState<FailedQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -51,6 +53,7 @@ export default function ReviewFailuresPage() {
     supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session?.user) {
         setLoading(false);
+        router.replace("/login?redirectTo=/review-failures");
         return;
       }
 
@@ -72,7 +75,16 @@ export default function ReviewFailuresPage() {
       setFailedQuestions((rows || []) as FailedQuestion[]);
       setLoading(false);
     });
-  }, [supabase]);
+  }, [supabase, router]);
+
+  // Al quitar una pregunta de la lista, recoloca el índice y limpia la respuesta mostrada.
+  const removeFromList = (id: string) => {
+    const next = failedQuestions.filter((item) => item.id !== id);
+    setFailedQuestions(next);
+    setCurrentIndex((idx) => Math.min(idx, Math.max(next.length - 1, 0)));
+    setSelected(null);
+    setShowAnswer(false);
+  };
 
   const markMastered = async (id: string) => {
     if (!supabase) return;
@@ -84,14 +96,7 @@ export default function ReviewFailuresPage() {
       setError("No se pudo marcar como dominada.");
       return;
     }
-    setFailedQuestions((prev) => prev.filter((q) => q.id !== id));
-    if (failedQuestions.length === 1) {
-      setCurrentIndex(0);
-      setShowAnswer(false);
-      setSelected(null);
-    } else if (currentIndex >= failedQuestions.length - 1) {
-      setCurrentIndex(failedQuestions.length - 2);
-    }
+    removeFromList(id);
   };
 
   const deleteFailure = async (id: string) => {
@@ -102,14 +107,7 @@ export default function ReviewFailuresPage() {
       setError("No se pudo eliminar.");
       return;
     }
-    setFailedQuestions((prev) => prev.filter((q) => q.id !== id));
-    if (failedQuestions.length === 1) {
-      setCurrentIndex(0);
-      setShowAnswer(false);
-      setSelected(null);
-    } else if (currentIndex >= failedQuestions.length - 1) {
-      setCurrentIndex(failedQuestions.length - 2);
-    }
+    removeFromList(id);
   };
 
   const startMiniTest = useCallback(() => {
@@ -197,8 +195,11 @@ export default function ReviewFailuresPage() {
             <h1 className="text-3xl font-bold tracking-tight">Repaso de fallos</h1>
             <p className="text-muted-foreground">No tienes preguntas pendientes de repaso. ¡Bien hecho!</p>
           </div>
-          <Link href="/" className="Button">
-            <Button>Generar un nuevo test</Button>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+          >
+            Generar un nuevo test
           </Link>
         </div>
       </div>
@@ -234,7 +235,13 @@ export default function ReviewFailuresPage() {
         {failedQuestions.map((item, idx) => (
           <Card
             key={item.id}
-            className={`rounded-xl border border-card p-4 shadow-sm transition-all ${
+            onClick={() => {
+              setCurrentIndex(idx);
+              setSelected(null);
+              setShowAnswer(false);
+            }}
+            aria-current={idx === currentIndex ? "true" : undefined}
+            className={`rounded-xl border border-card p-4 shadow-sm transition-all cursor-pointer ${
               idx === currentIndex ? "border-primary bg-primary/5" : "border-border hover:shadow-md"
             }`}
           >
@@ -250,9 +257,13 @@ export default function ReviewFailuresPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => markMastered(item.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void markMastered(item.id);
+                    }}
                     disabled={item.reviewed}
                     title="Marcar como dominada"
+                    aria-label="Marcar como dominada"
                   >
                     <CheckCircle2 className="h-3 w-3" />
                   </Button>
@@ -261,9 +272,10 @@ export default function ReviewFailuresPage() {
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      deleteFailure(item.id);
+                      void deleteFailure(item.id);
                     }}
                     title="Eliminar"
+                    aria-label="Eliminar pregunta fallada"
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>

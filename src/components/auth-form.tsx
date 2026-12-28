@@ -41,6 +41,9 @@ function translateAuthError(message: string): string {
   if (m.includes("email not confirmed")) {
     return "Tu correo aún no está confirmado. Contacta con soporte.";
   }
+  if (m.includes("provider is not enabled") || m.includes("unsupported provider")) {
+    return "El acceso con Google no está disponible ahora mismo. Usa correo y contraseña.";
+  }
   return message || "Ha ocurrido un error. Inténtalo de nuevo.";
 }
 
@@ -159,7 +162,10 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
     }
   };
 
-  const notConfigured = !supabase;
+  const configured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+  const notConfigured = !configured;
   const isLogin = mode === "login";
 
   return (
@@ -257,7 +263,6 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                   placeholder="nombre@correo.es"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="left-[28px] pl-9"
                   disabled={loading}
                   autoComplete="email"
                 />
@@ -272,7 +277,6 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="left-[28px] pl-9"
                   disabled={loading}
                   autoComplete={isLogin ? "current-password" : "new-password"}
                 />

@@ -7,7 +7,6 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link" | "glow";
   size?: "default" | "sm" | "lg" | "icon";
-  asChild?: boolean;
 }
 
 const variants = {
@@ -31,16 +30,14 @@ const base =
   "inline-flex items-center justify-center rounded-md text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95";
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", asChild, ...props }, ref) => {
-    const Comp = asChild ? React.forwardRef<any, any>(({ ref: r, ...rest }: any) => <span ref={r} {...rest} />) : "button";
-    return (
-      <Comp
-        ref={ref as any}
-        className={cn(base, variants[variant], sizes[size], className)}
-        {...props}
-      />
-    );
-  },
+  ({ className, variant = "default", size = "default", type = "button", ...props }, ref) => (
+    <button
+      ref={ref}
+      type={type}
+      className={cn(base, variants[variant], sizes[size], className)}
+      {...props}
+    />
+  ),
 );
 Button.displayName = "Button";
 

@@ -1,21 +1,29 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { Plus, FileText, Image as ImageIcon, Clock, Download, File, Image as ImageAlt, RotateCcw } from "lucide-react";
+import { useState, useCallback, useRef } from "react";
+import { Plus, FileText, Clock, File, Image as ImageAlt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 
 type FileKind = "pdf" | "image" | "text";
+export type GenerateDifficulty = "Básico" | "Examen" | "Nivel Dios";
 
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+const QUESTION_COUNT_OPTIONS = ["5", "10", "15", "20"] as const;
+const DIFFICULTY_OPTIONS: GenerateDifficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
 interface MultimodalUploadProps {
-  onGenerate: (params: { notes: string; subject: string; file?: { name: string; mime: string; data: string } | null }) => Promise<void> | void;
+  onGenerate: (params: {
+    notes: string;
+    subject: string;
+    file?: { name: string; mime: string; data: string } | null;
+    count?: string;
+    difficulty?: GenerateDifficulty;
+  }) => Promise<void> | void;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
@@ -24,8 +32,11 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<{ name: string; mime: string; data: string } | null>(null);
   const [kind, setKind] = useState<FileKind>("text");
+  const [count, setCount] = useState<string>("10");
+  const [difficulty, setDifficulty] = useState<GenerateDifficulty>("Examen");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFile = useCallback((f: File) => {
     if (!ALLOWED_TYPES.includes(f.type)) {
@@ -84,7 +95,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
     setGenerating(true);
     setError("");
     try {
-      await onGenerate({ notes, subject, file });
+      await onGenerate({ notes, subject, file, count, difficulty });
     } finally {
       setGenerating(false);
     }
@@ -147,13 +158,54 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               placeholder="Ej: Historia, Matemáticas…"
               className="rounded-xl"
             />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="question-count" className="text-xs text-muted-foreground">
+                  Nº de preguntas
+                </Label>
+                <select
+                  id="question-count"
+                  value={count}
+                  onChange={(e) => setCount(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {QUESTION_COUNT_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c} preguntas
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="question-difficulty" className="text-xs text-muted-foreground">
+                  Dificultad
+                </Label>
+                <select
+                  id="question-difficulty"
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value as GenerateDifficulty)}
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {DIFFICULTY_OPTIONS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <div className="flex items-center justify-between pt-2">
               <span className="text-xs font-medium text-muted-foreground">Archivo:</span>
               {file ? (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-input bg-secondary/50 text-sm">
                   <Icon className="h-3 w-3" />
                   <span className="truncate">{file.name}</span>
-                  <button onClick={removeFile} className="ml-2 text-muted-foreground hover:text-destructive transition-colors">
+                  <button
+                    type="button"
+                    aria-label="Quitar archivo"
+                    onClick={removeFile}
+                    className="ml-2 text-muted-foreground hover:text-destructive transition-colors"
+                  >
                     ✕
                   </button>
                 </div>
@@ -177,12 +229,16 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
             <p className="text-sm font-medium text-foreground">Arrastra y suelta un archivo aquí</p>
             <p className="text-xs text-muted-foreground">PDF, JPG, PNG, WEBP · hasta 8 MB</p>
           </div>
-          <input type="file" accept=".pdf,.jpg,.png,.webp" onChange={handleFile} className="hidden" />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.jpg,.png,.webp"
+            onChange={handleFile}
+            className="hidden"
+          />
           <button
-            onClick={() => {
-              const el = document.querySelector('input[type="file"]');
-              if (el) (el as HTMLInputElement).click();
-            }}
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
             className="mt-4 text-xs text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
           >
             o examinar archivos
@@ -198,6 +254,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
       </CardContent>
       <CardFooter>
         <Button
+          type="button"
           onClick={handleGenerate}
           disabled={generating || (!notes.trim() && !file)}
           className="w-full lg:w-auto py-3 text-lg variant-glow"

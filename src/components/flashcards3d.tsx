@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, Check, RefreshCw, Flame, Target, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,96 +21,94 @@ interface Flashcards3DProps {
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-const CARD_WIDTH = 320;
-const CARD_HEIGHT = 420;
-
 export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [mastered, setMastered] = useState<Set<string>>(new Set());
-  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [dragStart, setDragStart] = useState<{ x: number } | null>(null);
   const [rotateY, setRotateY] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const card = cards[index];
-  const isMastered = card ? mastered.has(card.id) : false;
+  // Índice seguro por si cambia el número de tarjetas mientras el componente sigue montado.
+  const safeIndex = cards.length ? Math.min(index, cards.length - 1) : 0;
+  const card = cards[safeIndex];
   const masteryPercent = cards.length ? Math.round((mastered.size / cards.length) * 100) : 0;
+
+  function computeStreak() {
+    let s = 0;
+    for (let i = safeIndex; i >= 0; i--) {
+      if (mastered.has(cards[i]?.id)) s++;
+      else break;
+    }
+    return s;
+  }
   const streak = computeStreak();
 
   const flip = () => setFlipped((f) => !f);
   const next = () => {
+    if (!cards.length) return;
     setFlipped(false);
-    setIndex((i) => (i + 1) % cards.length);
+    setIndex((i) => Math.min(i + 1, cards.length - 1));
     setRotateY(0);
   };
   const prev = () => {
+    if (!cards.length) return;
     setFlipped(false);
-    setIndex((i) => (i - 1 + cards.length) % cards.length);
+    setIndex((i) => Math.max(i - 1, 0));
     setRotateY(0);
-  };
-  const toggleMastery = () => {
-    setMastered((prev) => {
-      const next = new Set(prev);
-      if (next.has(card.id)) next.delete(card.id);
-      else next.add(card.id);
-      onToast?.(next.has(card.id) ? "Dominada" : "Marcar para repasar", card.front, "success");
-      return next;
-    });
-    setFlipped(false);
   };
 
   const handleDragStart = (e: React.MouseEvent | React.TouchEvent) => {
-    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
-    setDragStart({ x: clientX, y: 0 });
+    const clientX = "touches" in e ? e.touches[0]?.clientX : e.clientX;
+    if (typeof clientX !== "number") return;
+    setDragStart({ x: clientX });
+  };
+  const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!dragStart) return;
+    const clientX = "touches" in e ? e.touches[0]?.clientX : e.clientX;
+    if (typeof clientX !== "number") return;
+    setRotateY((clientX - dragStart.x) / 4);
   };
   const handleDragEnd = (e: React.MouseEvent | React.TouchEvent) => {
     if (!dragStart) return;
-    const clientX = "touches" in e ? e.changedTouches[0].clientX : e.clientX;
-    const diff = clientX - dragStart.x;
-    if (Math.abs(diff) > 60) {
-      if (diff > 0) prev();
-      else next();
+    const clientX =
+      "changedTouches" in e ? e.changedTouches[0]?.clientX : e.clientX;
+    if (typeof clientX === "number") {
+      const diff = clientX - dragStart.x;
+      if (Math.abs(diff) > 60) {
+        if (diff > 0) prev();
+        else next();
+      }
     }
     setRotateY(0);
     setDragStart(null);
   };
-  const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!dragStart) return;
-    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
-    setRotateY((clientX - dragStart.x) / 4);
-  };
-
-  useEffect(() => {
-    const el = containerRef.current;
-    const move = (e: MouseEvent) => handleDragMove(e as unknown as React.MouseEvent);
-    const up = (e: MouseEvent) => handleDragEnd(e as unknown as React.MouseEvent);
-    el?.addEventListener("mousemove", move);
-    el?.addEventListener("mouseup", up);
-    el?.addEventListener("mouseleave", up);
-    return () => {
-      el?.removeEventListener("mousemove", move);
-      el?.removeEventListener("mouseup", up);
-      el?.removeEventListener("mouseleave", up);
-    };
-  }, []);
 
   // Atajos de teclado: Espacio para voltear, flechas ← → para navegar.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+
       if (e.code === "Space" || e.key === " ") {
+        // Si el foco está en un botón o enlace, deja que el navegador lo active.
+        if (target && target.closest("button, a")) return;
         e.preventDefault();
         setFlipped((f) => !f);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         setFlipped(false);
-        setIndex((i) => (i < cards.length - 1 ? i + 1 : i));
+        setIndex((i) => Math.min(i + 1, Math.max(cards.length - 1, 0)));
         setRotateY(0);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         setFlipped(false);
-        setIndex((i) => (i > 0 ? i - 1 : i));
+        setIndex((i) => Math.max(i - 1, 0));
         setRotateY(0);
       }
     };
@@ -118,16 +116,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [cards.length]);
 
-  function computeStreak() {
-    let s = 0;
-    for (let i = index; i >= 0; i--) {
-      if (mastered.has(cards[i]?.id)) s++;
-      else break;
-    }
-    return s;
-  }
-
-  if (!cards.length) {
+  if (!cards.length || !card) {
     return (
       <Card className="rounded-3xl border-glow p-12 text-center shadow-2xl">
         <CardContent className="space-y-6">
@@ -160,11 +149,14 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
       <div
         ref={containerRef}
         onMouseDown={handleDragStart}
+        onMouseMove={handleDragMove}
         onMouseUp={handleDragEnd}
         onMouseLeave={handleDragEnd}
         onTouchStart={handleDragStart}
+        onTouchMove={handleDragMove}
         onTouchEnd={handleDragEnd}
-        className="relative w-full max-w-md mx-auto aspect-[3/4] perspective-1000"
+        style={{ touchAction: "pan-y" }}
+        className="relative w-full max-w-md mx-auto aspect-[3/4] perspective-1000 select-none"
       >
         <div
           className="relative w-full h-full transition-transform duration-500 ease-out transform-style-3d"
@@ -184,12 +176,15 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
               onKeyDown={(e) => {
                 if (e.key === "Enter") flip();
               }}
-              className={`absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col cursor-pointer ${flipped ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+              className={cn(
+                "absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col cursor-pointer",
+                flipped ? "opacity-0 pointer-events-none" : "opacity-100"
+              )}
             >
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className="text-xs font-bold">Delante</Badge>
-                  <Badge variant="secondary" className="text-xs font-bold">{index + 1}/{cards.length}</Badge>
+                  <Badge variant="secondary" className="text-xs font-bold">{safeIndex + 1}/{cards.length}</Badge>
                 </div>
                 <CardTitle className="text-lg font-bold leading-tight">{card.front}</CardTitle>
               </CardHeader>
@@ -197,11 +192,12 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
                 Toca, haz clic o pulsa <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-mono">Espacio</kbd> para voltear y ver la respuesta.
               </CardContent>
               <CardFooter className="pt-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between w-full">
                   <span className="text-xs text-muted-foreground">Desliza o usa ← → para navegar</span>
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label="Voltear flashcard"
                     onClick={(e) => {
                       e.stopPropagation();
                       flip();
@@ -214,36 +210,43 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
             </div>
             {/* Back */}
             <div
-              className={`absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col transform rotate-y-180 ${!flipped ? "opacity-0" : "opacity-100"}`}
+              className={cn(
+                "absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col transform rotate-y-180",
+                flipped ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}
             >
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <Badge variant="success" className="text-xs font-bold">Respuesta</Badge>
-                  <Badge variant="secondary" className="text-xs font-bold">{index + 1}/{cards.length}</Badge>
+                  <Badge variant="secondary" className="text-xs font-bold">{safeIndex + 1}/{cards.length}</Badge>
                 </div>
                 <CardTitle className="text-lg font-bold leading-tight text-green-700 dark:text-green-400">{card.back}</CardTitle>
               </CardHeader>
               <CardContent className="flex-1 space-y-3">
                 <div className="flex items-center justify-between">
                   <button
+                    type="button"
                     onClick={() => {
                       setMastered((prev) => {
-                        const next = new Set(prev);
-                        next.add(card.id);
-                        return next;
+                        const nextSet = new Set(prev);
+                        nextSet.add(card.id);
+                        return nextSet;
                       });
+                      onToast?.("Dominada", card.front, "success");
                     }}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-50 border border-green-200 text-green-700 text-xs font-bold hover:bg-green-100 transition-colors dark:bg-green-900/20 dark:border-green-800/50 dark:text-green-400"
                   >
                     <Check className="h-3 w-3" /> Dominada
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setMastered((prev) => {
-                        const next = new Set(prev);
-                        next.delete(card.id);
-                        return next;
+                        const nextSet = new Set(prev);
+                        nextSet.delete(card.id);
+                        return nextSet;
                       });
+                      onToast?.("Para repasar", card.front, "info");
                     }}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-colors dark:bg-amber-900/20 dark:border-amber-800/50 dark:text-amber-400"
                   >
@@ -251,11 +254,11 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
                   </button>
                 </div>
                 {card.subject && (
-                  <p className="text-xs text-muted-foreground border-t pt-3">{card.subject}</p>
+                  <p className="text-xs text-muted-foreground border-t pt-3">{card.subject || subject}</p>
                 )}
               </CardContent>
               <CardFooter className="pt-3">
-                <Button variant="ghost" size="icon" onClick={flip}>
+                <Button variant="ghost" size="icon" aria-label="Voltear flashcard" onClick={flip}>
                   <RefreshCw className="h-4 w-4" />
                 </Button>
               </CardFooter>
@@ -265,7 +268,13 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
       </div>
 
       <div className="flex items-center justify-between px-2">
-        <Button variant="outline" onClick={prev} disabled={index === 0} className="w-10 h-10">
+        <Button
+          variant="outline"
+          onClick={prev}
+          disabled={safeIndex === 0}
+          className="w-10 h-10"
+          aria-label="Tarjeta anterior"
+        >
           <ChevronLeft className="h-4 w-4" />
         </Button>
         <div className="flex -space-x-2">
@@ -274,7 +283,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
               key={i}
               className={cn(
                 "w-2 h-2 rounded-full transition-all",
-                i === index
+                i === safeIndex
                   ? "bg-primary w-6 ring-2 ring-offset-1 ring-ring"
                   : mastered.has(cards[i].id)
                     ? "bg-green-500"
@@ -283,7 +292,13 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
             />
           ))}
         </div>
-        <Button variant="outline" onClick={next} disabled={index === cards.length - 1} className="w-10 h-10">
+        <Button
+          variant="outline"
+          onClick={next}
+          disabled={safeIndex === cards.length - 1}
+          className="w-10 h-10"
+          aria-label="Tarjeta siguiente"
+        >
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>

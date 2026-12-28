@@ -3,15 +3,20 @@ export const runtime = "edge";
 import { NextResponse } from "next/server";
 import {
   GenerateTestSchema,
+  GeneratedQuestionsSchema,
   corsHeaders,
   errorResponse,
   exceedsMaxFileSize,
+  isOriginAllowed,
   isQuotaError,
   rateLimit,
   getClientIP,
 } from "@/lib/security";
 import { generateGeminiText } from "@/lib/gemini";
 import { getApiUser } from "@/lib/api-auth";
+
+/** Límite del cuerpo completo (archivo de 8 MB en base64 + apuntes + margen). */
+const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 
 function difficultyInstruction(difficulty: "Básico" | "Examen" | "Nivel Dios"): string {
   switch (difficulty) {
@@ -27,6 +32,9 @@ function difficultyInstruction(difficulty: "Básico" | "Examen" | "Nivel Dios"):
 
 export async function OPTIONS(req: Request) {
   const origin = req.headers.get("origin");
+  if (origin && !isOriginAllowed(origin)) {
+    return new Response(null, { status: 403, headers: { Vary: "Origin" } });
+  }
   return new Response(null, {
     status: 204,
     headers: corsHeaders(origin),
@@ -36,6 +44,19 @@ export async function OPTIONS(req: Request) {
 export async function POST(req: Request) {
   try {
     const origin = req.headers.get("origin");
+    if (origin && !isOriginAllowed(origin)) {
+      return errorResponse("Origen no permitido", 403, origin);
+    }
+
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+      return errorResponse(
+        "La petición es demasiado grande. El archivo no puede superar los 8 MB.",
+        413,
+        origin
+      );
+    }
+
     const ip = getClientIP(req);
 
     // Rate limiting
@@ -58,7 +79,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return errorResponse("El cuerpo de la petición no es un JSON válido.", 400, origin);
+    }
+
     const validation = GenerateTestSchema.safeParse(body);
 
     if (!validation.success) {
@@ -140,10 +167,12 @@ Instrucciones de generación:
     parts.push({ text: prompt });
 
     let text: string;
+    let usedModel: string;
     try {
       // gemini-2.5-flash con respaldo automático a gemini-2.5-flash-lite ante 429/503.
       const generated = await generateGeminiText(parts);
       text = generated.text;
+      usedModel = generated.model;
     } catch (aiErr) {
       if (isQuotaError(aiErr)) {
         return errorResponse(
@@ -168,8 +197,22 @@ Instrucciones de generación:
       );
     }
 
+    // Valida la forma de las preguntas para que la UI nunca reciba datos rotos.
+    const parsedQuestions = GeneratedQuestionsSchema.safeParse(questions);
+    if (!parsedQuestions.success) {
+      return errorResponse(
+        "La IA devolvió un formato de preguntas inesperado. Pulsa Reintentar para volver a intentarlo.",
+        502,
+        origin
+      );
+    }
+
     return NextResponse.json(
-      { questions, count: Array.isArray(questions) ? questions.length : 0 },
+      {
+        questions: parsedQuestions.data,
+        count: parsedQuestions.data.length,
+        model: usedModel,
+      },
       { headers: corsHeaders(origin) }
     );
   } catch (err) {

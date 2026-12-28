@@ -1,12 +1,26 @@
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
-import { GenerateSummarySchema, corsHeaders, errorResponse, isQuotaError, rateLimit, getClientIP } from "@/lib/security";
+import {
+  GenerateSummarySchema,
+  corsHeaders,
+  errorResponse,
+  isOriginAllowed,
+  isQuotaError,
+  rateLimit,
+  getClientIP,
+} from "@/lib/security";
 import { generateGeminiText } from "@/lib/gemini";
 import { getApiUser } from "@/lib/api-auth";
 
+/** Límite del cuerpo de la petición (apuntes de hasta 50 000 caracteres + margen). */
+const MAX_REQUEST_BYTES = 512 * 1024;
+
 export async function OPTIONS(req: Request) {
   const origin = req.headers.get("origin");
+  if (origin && !isOriginAllowed(origin)) {
+    return new Response(null, { status: 403, headers: { Vary: "Origin" } });
+  }
   return new Response(null, {
     status: 204,
     headers: corsHeaders(origin),
@@ -16,6 +30,15 @@ export async function OPTIONS(req: Request) {
 export async function POST(req: Request) {
   try {
     const origin = req.headers.get("origin");
+    if (origin && !isOriginAllowed(origin)) {
+      return errorResponse("Origen no permitido", 403, origin);
+    }
+
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+      return errorResponse("La petición es demasiado grande.", 413, origin);
+    }
+
     const ip = getClientIP(req);
 
     const limit = rateLimit(ip);
@@ -37,7 +60,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return errorResponse("El cuerpo de la petición no es un JSON válido.", 400, origin);
+    }
+
     const validation = GenerateSummarySchema.safeParse(body);
 
     if (!validation.success) {

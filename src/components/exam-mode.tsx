@@ -1,33 +1,32 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Play, RefreshCw, Timer, CheckCircle2, AlertCircle, FileText, Film } from "lucide-react";
+import { Play, Timer, CheckCircle2, AlertCircle, FileText, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { computeExamResults, type ExamQuestionLike } from "@/lib/exam";
 
 export type Difficulty = "Básico" | "Examen" | "Nivel Dios";
 
-interface ExamQuestion {
-  id: string;
-  question: string;
-  options: string[];
-  correctAnswer: number;
-  explanation: string;
+export type ExamQuestion = ExamQuestionLike;
+
+export interface ExamFinishPayload {
+  score: number;
+  total: number;
+  percentage: number;
+  grade: number;
+  answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
+  /** IDs de las preguntas que realmente formaron parte del examen. */
+  questionIds: string[];
 }
 
 interface ExamModeProps {
   questions: ExamQuestion[];
   subject: string;
-  onFinish: (result: {
-    score: number;
-    total: number;
-    percentage: number;
-    grade: number;
-    answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
-  }) => void;
+  onFinish: (result: ExamFinishPayload) => void;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
   /** Si es true, arranca directamente el examen con TODAS las preguntas recibidas. */
   autoStart?: boolean;
@@ -36,26 +35,29 @@ interface ExamModeProps {
 const QUESTION_COUNTS = [5, 10, 15, 20];
 const DIFFICULTIES: Difficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
-function computeResults(questions: ExamQuestion[], answers: (number | null)[], penalty: boolean) {
-  let correct = 0;
-  let wrong = 0;
-  const details = questions.map((q, i) => {
-    const userAnswer = answers[i] ?? null;
-    const isCorrect = userAnswer === q.correctAnswer;
-    if (isCorrect) correct++;
-    else if (userAnswer !== null) wrong++;
-    return { correct: isCorrect, userAnswer, correctAnswer: q.correctAnswer, q };
-  });
-  const rawScore = penalty ? Math.max(0, correct - Math.floor(wrong / 3)) : correct;
-  const total = questions.length;
-  const divisor = total > 0 ? total : 1;
-  const percentage = Math.round((rawScore / divisor) * 100);
-  const grade = Math.round((rawScore / divisor) * 10) / 10;
-  return { correct, wrong, rawScore, total, percentage, grade, details };
+function secondsPerQuestionFor(difficulty: Difficulty): number {
+  if (difficulty === "Básico") return 60;
+  if (difficulty === "Examen") return 45;
+  return 30;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 export function ExamMode({ questions, subject, onFinish, autoStart = false }: ExamModeProps) {
-  const [count, setCount] = useState(10);
+  // Solo se ofrecen cantidades que no superen las preguntas disponibles.
+  const availableCounts = useMemo(() => {
+    const counts = QUESTION_COUNTS.filter((c) => c <= questions.length);
+    return counts.length > 0 ? counts : [questions.length];
+  }, [questions.length]);
+  const [count, setCount] = useState<number>(() => {
+    if (autoStart) return questions.length;
+    if (questions.length >= 10) return 10;
+    return QUESTION_COUNTS.filter((c) => c <= questions.length).pop() ?? questions.length;
+  });
   const [difficulty, setDifficulty] = useState<Difficulty>("Examen");
   const [penalty, setPenalty] = useState(false);
   const [phase, setPhase] = useState<"setup" | "exam" | "results">(autoStart ? "exam" : "setup");
@@ -71,8 +73,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
     () => (autoStart ? questions : questions.slice(0, count)),
     [autoStart, questions, count]
   );
-  const secondsPerQuestion = difficulty === "Básico" ? 60 : difficulty === "Examen" ? 45 : 30;
-  const totalSeconds = examQuestions.length * secondsPerQuestion;
+  const totalSeconds = examQuestions.length * secondsPerQuestionFor(difficulty);
 
   const finishExam = useCallback(() => {
     setTimerRunning(false);
@@ -96,7 +97,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
   }, [phase, timerRunning, timeLeft, finishExam]);
 
   const result = useMemo(
-    () => computeResults(examQuestions, answers, penalty),
+    () => computeExamResults(examQuestions, answers, penalty),
     [examQuestions, answers, penalty]
   );
 
@@ -114,6 +115,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
           userAnswer,
           correctAnswer,
         })),
+        questionIds: result.details.map((d) => d.q.id),
       });
     }
   }, [phase, result, onFinish]);
@@ -127,11 +129,6 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
     setPhase("exam");
   };
 
-  const skipTimer = () => {
-    setTimerRunning(false);
-    setTimeLeft(0);
-  };
-
   const handleAnswer = useCallback(
     (idx: number, ans: number) => {
       setAnswers((prev) => {
@@ -140,11 +137,13 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
         next[idx] = ans;
         return next;
       });
-      if (current < examQuestions.length - 1) {
-        setCurrent(current + 1);
-      }
+      // Avanza solo si seguimos en la misma pregunta y no es la última.
+      // Así una doble pulsación rápida no se salta preguntas.
+      setCurrent((c) =>
+        c === idx && c < examQuestions.length - 1 ? c + 1 : c
+      );
     },
-    [current, examQuestions.length]
+    [examQuestions.length]
   );
 
   // Atajos de teclado: 1-4 para seleccionar la respuesta en el examen.
@@ -152,6 +151,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
     if (phase !== "exam") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
       if (!["1", "2", "3", "4"].includes(e.key)) return;
       const question = examQuestions[current];
       if (!question) return;
@@ -187,10 +187,12 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
               <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Preguntas</label>
               <div className="flex items-center justify-between">
-                {QUESTION_COUNTS.map((c) => (
+                {availableCounts.map((c) => (
                   <button
                     key={c}
+                    type="button"
                     onClick={() => setCount(c)}
+                    aria-pressed={count === c}
                     className={cn(
                       "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all",
                       count === c
@@ -204,12 +206,14 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
               </div>
             </div>
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Dificultad</label>
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Ritmo del examen</label>
               <div className="space-y-2">
                 {DIFFICULTIES.map((d) => (
                   <button
                     key={d}
+                    type="button"
                     onClick={() => setDifficulty(d)}
+                    aria-pressed={difficulty === d}
                     className={cn(
                       "w-full text-left rounded-xl px-3 py-2 text-sm font-medium transition-all border",
                       difficulty === d
@@ -217,7 +221,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
                         : "bg-secondary text-secondary-foreground border-border hover:bg-muted",
                     )}
                   >
-                    {d}
+                    {d} <span className="opacity-75">· {secondsPerQuestionFor(d)} s/pregunta</span>
                   </button>
                 ))}
               </div>
@@ -247,7 +251,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
           </div>
         </CardContent>
         <CardFooter>
-          <Button onClick={startExam} className="w-full py-3 text-lg variant-glow">
+          <Button type="button" onClick={startExam} className="w-full py-3 text-lg variant-glow">
             <Play className="h-4 w-4 mr-2" /> Iniciar examen
           </Button>
         </CardFooter>
@@ -269,8 +273,8 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
             <Badge variant={penalty ? "warning" : "secondary"} className="text-xs font-bold">
               {penalty ? "Penalización: ON" : "Sin penalización"}
             </Badge>
-            <Button variant="outline" size="sm" onClick={skipTimer}>
-              <RefreshCw className="h-3 w-3 mr-1" /> Rendirse
+            <Button variant="outline" size="sm" onClick={finishExam}>
+              Terminar
             </Button>
           </div>
         </div>
@@ -385,9 +389,15 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
         </div>
       </CardContent>
       <CardFooter>
-        <Button onClick={() => { setCurrent(0); setPhase("setup"); }} className="w-full py-3 text-lg">
-          <FileText className="h-4 w-4 mr-2" /> Nuevo examen
-        </Button>
+        {autoStart ? (
+          <Button onClick={startExam} className="w-full py-3 text-lg">
+            <FileText className="h-4 w-4 mr-2" /> Repetir mini-test
+          </Button>
+        ) : (
+          <Button onClick={() => { setCurrent(0); setPhase("setup"); }} className="w-full py-3 text-lg">
+            <FileText className="h-4 w-4 mr-2" /> Nuevo examen
+          </Button>
+        )}
       </CardFooter>
     </Card>
   );

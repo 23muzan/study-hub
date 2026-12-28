@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { BookOpen, TrendingUp, Clock, AlertCircle, CheckCircle2, Trash2 } from "lucide-react";
+import { BookOpen, TrendingUp, Clock, CheckCircle2, Trash2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import Link from "next/link";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
 
@@ -15,21 +14,22 @@ interface StatCardProps {
   value: string | number;
   delta?: string;
   Icon: React.ElementType;
+  accent?: string;
 }
 
-function StatCard({ title, value, delta, Icon }: StatCardProps) {
+function StatCard({ title, value, delta, Icon, accent = "text-primary" }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-card bg-card p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-2">
+    <div className="rounded-2xl border border-card bg-card p-5 shadow-sm transition-all hover:shadow-md">
+      <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
-          <Icon className="h-5 w-5 text-muted-foreground" />
+          <span className={cn("flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10", accent)}>
+            <Icon className="h-5 w-5" />
+          </span>
           <p className="text-sm text-muted-foreground">{title}</p>
         </div>
-        <p className="text-xl font-semibold">{value}</p>
       </div>
-      {delta && (
-        <p className="text-xs text-muted-foreground">{delta}</p>
-      )}
+      <p className="text-3xl font-bold tracking-tight">{value}</p>
+      {delta && <p className="text-xs text-muted-foreground mt-1">{delta}</p>}
     </div>
   );
 }
@@ -43,9 +43,31 @@ interface TestRow {
   created_at: string;
 }
 
+interface FailedRow {
+  subject: string | null;
+  reviewed: boolean | null;
+}
+
+interface SubjectStat {
+  name: string;
+  average: number;
+  failed: number;
+  tests: number;
+  mastered: number;
+  pending: number;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
 export default function DashboardPage() {
-  const [stats, setStats] = useState<Array<{ name: string; average: number; failed: number; tests: number }>>([]);
+  const [stats, setStats] = useState<SubjectStat[]>([]);
   const [recentTests, setRecentTests] = useState<TestRow[]>([]);
+  const [globalAverage, setGlobalAverage] = useState(0);
+  const [totalTests, setTotalTests] = useState(0);
+  const [masteredCount, setMasteredCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -66,58 +88,88 @@ export default function DashboardPage() {
 
       const userId = data.session.user.id;
 
-      // Obtener tests del usuario
-      const { data: tests, error: testsErr } = await supabase
-        .from("tests")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
+      const [testsRes, failedRes] = await Promise.all([
+        supabase
+          .from("tests")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("failed_questions")
+          .select("subject, reviewed")
+          .eq("user_id", userId),
+      ]);
 
-      if (testsErr) {
+      if (testsRes.error) {
         setError("No se pudieron cargar los tests.");
         setLoading(false);
         return;
       }
 
-      const testsList = (tests || []) as TestRow[];
+      const testsList = (testsRes.data || []) as TestRow[];
+      const failedList = !failedRes.error ? ((failedRes.data || []) as FailedRow[]) : [];
 
-      // Calcular estadísticas por asignatura
-      const subjectMap = new Map<string, { scores: number[]; failed: number; count: number }>();
-      testsList.forEach((t) => {
-        if (!subjectMap.has(t.subject)) {
-          subjectMap.set(t.subject, { scores: [], failed: 0, count: 0 });
+      setRecentTests(testsList.slice(0, 6));
+      setTotalTests(testsList.length);
+
+      const percentages = testsList.map((t) =>
+        t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0
+      );
+      setGlobalAverage(
+        percentages.length
+          ? round1(percentages.reduce((a, b) => a + b, 0) / percentages.length)
+          : 0
+      );
+
+      const mastered = failedList.filter((f) => f.reviewed === true).length;
+      setMasteredCount(mastered);
+      setPendingCount(failedList.length - mastered);
+
+      // Estadísticas por asignatura (tests + preguntas falladas/dominadas)
+      const map = new Map<
+        string,
+        { scores: number[]; failed: number; count: number; mastered: number; pending: number }
+      >();
+
+      const ensure = (name: string) => {
+        if (!map.has(name)) {
+          map.set(name, { scores: [], failed: 0, count: 0, mastered: 0, pending: 0 });
         }
-        const entry = subjectMap.get(t.subject)!;
-        entry.scores.push(t.score);
+        return map.get(name)!;
+      };
+
+      testsList.forEach((t) => {
+        const entry = ensure(t.subject || "Sin asignatura");
+        const pct = t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0;
+        entry.scores.push(pct);
         entry.count += 1;
-        // failed = preguntas falladas aproximadas: total - score
         entry.failed += Math.max(0, t.total_questions - t.score);
       });
 
-      const statsArray = Array.from(subjectMap.entries()).map(([name, entry]) => ({
+      failedList.forEach((f) => {
+        const entry = ensure(f.subject || "Sin asignatura");
+        if (f.reviewed === true) entry.mastered += 1;
+        else entry.pending += 1;
+      });
+
+      const statsArray: SubjectStat[] = Array.from(map.entries()).map(([name, entry]) => ({
         name,
         average: entry.scores.length
-          ? Math.round((entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length) * 100) / 100
+          ? round1(entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length)
           : 0,
         failed: entry.failed,
         tests: entry.count,
+        mastered: entry.mastered,
+        pending: entry.pending,
       }));
 
+      // Asignaturas con más tests primero
+      statsArray.sort((a, b) => b.tests - a.tests || b.pending - a.pending);
+
       setStats(statsArray);
-      setRecentTests(testsList.slice(0, 6));
       setLoading(false);
     });
   }, [supabase]);
-
-  const totalTests = stats.reduce((acc, s) => acc + s.tests, 0);
-  const avgScore =
-    stats.length > 0
-      ? Math.round(
-          (stats.reduce((acc, s) => acc + s.average, 0) / stats.length) *
-            100,
-        ) / 100
-      : 0;
-  const totalFailed = stats.reduce((acc, s) => acc + s.failed, 0);
 
   const deleteTest = async (id: string) => {
     if (!window.confirm("¿Eliminar este test?")) return;
@@ -127,7 +179,6 @@ export default function DashboardPage() {
       setError("No se pudo eliminar el test.");
       return;
     }
-    // Recargar
     window.location.reload();
   };
 
@@ -140,7 +191,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pt-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Panel de estudio</h1>
@@ -152,62 +203,77 @@ export default function DashboardPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2">
+          <AlertCircle className="h-4 w-4" />
           {error}
         </div>
       )}
 
+      {/* Tarjetas visuales principales */}
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
-          title="Tests realizados"
-          value={totalTests}
-          Icon={BookOpen}
-        />
-        <StatCard
-          title="Nota media"
-          value={`${avgScore}%`}
-          delta="Promedio general"
+          title="Nota media global"
+          value={`${globalAverage}%`}
+          delta={totalTests > 0 ? `Equivale a ${(globalAverage / 10).toFixed(1)}/10` : "Aún no hay tests realizados"}
           Icon={TrendingUp}
         />
         <StatCard
-          title="Preguntas falladas"
-          value={totalFailed}
-          Icon={AlertCircle}
+          title="Total de tests"
+          value={totalTests}
+          delta={totalTests === 1 ? "1 examen completado" : `${totalTests} exámenes completados`}
+          Icon={BookOpen}
+        />
+        <StatCard
+          title="Preguntas dominadas"
+          value={masteredCount}
+          delta={`${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"} de repaso`}
+          Icon={CheckCircle2}
+          accent="text-green-600"
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {stats.length > 0 ? (
-          stats.map((s) => {
-            const correctPercent = Math.max(0, s.average);
-            return (
-              <div key={s.name} className="rounded-xl border border-card bg-card p-4 shadow-sm">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-semibold">{s.name}</h3>
-                  <Badge variant="secondary">{s.tests} test{s.tests !== 1 ? "s" : ""}</Badge>
-                </div>
-                <div className="mb-2">
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-muted-foreground">Nota media</span>
-                    <span className="font-semibold">{s.average}%</span>
+      {/* Progreso desglosado por asignatura */}
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold flex items-center gap-2">
+          <TrendingUp className="h-4 w-4 text-muted-foreground" /> Progreso por asignatura
+        </h2>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {stats.length > 0 ? (
+            stats.map((s) => (
+              <Card key={s.name} className="rounded-2xl border border-card bg-card shadow-sm">
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base font-semibold">{s.name}</CardTitle>
+                    <Badge variant="secondary">
+                      {s.tests} test{s.tests !== 1 ? "s" : ""}
+                    </Badge>
                   </div>
-                  <Progress value={correctPercent} />
+                  <CardDescription>
+                    {s.tests > 0 ? `Nota media ${s.average}%` : "Sin tests todavía"}
+                  </CardDescription>
+                </CardHeader>
+                <div className="px-6 pb-5 space-y-3">
+                  <Progress value={Math.max(0, Math.min(100, s.average))} />
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{s.failed} preguntas falladas en tests</span>
+                    <span className="text-green-600 font-medium">{s.mastered} dominadas</span>
+                  </div>
+                  {s.pending > 0 && (
+                    <p className="text-xs text-amber-600">{s.pending} pendiente{s.pending !== 1 ? "s" : ""} de repasar</p>
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{s.failed} preguntas falladas</span>
-                  <span>{Math.max(0, 100 - correctPercent)}% de mejora</span>
-                </div>
-              </div>
-            );
-          })
-        ) : (
-          <div className="col-span-full rounded-xl border border-card bg-card p-8 text-center">
-            <p className="text-muted-foreground">Aún no hay tests realizados. Genera tu primer test desde el inicio.</p>
-          </div>
-        )}
+              </Card>
+            ))
+          ) : (
+            <div className="col-span-full rounded-2xl border border-card bg-card p-8 text-center">
+              <p className="text-muted-foreground">Aún no hay tests realizados. Genera tu primer test desde el inicio.</p>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="rounded-xl border border-card bg-card p-4 shadow-sm">
+      {/* Tests recientes */}
+      <div className="rounded-2xl border border-card bg-card p-5 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold flex items-center gap-2">
             <Clock className="h-4 w-4" />
@@ -231,7 +297,14 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-xs font-semibold ${t.score / t.total_questions >= 0.7 ? "text-green-600" : "text-amber-600"}`}>
+                  <span
+                    className={cn(
+                      "text-xs font-semibold",
+                      t.total_questions > 0 && t.score / t.total_questions >= 0.7
+                        ? "text-green-600"
+                        : "text-amber-600"
+                    )}
+                  >
                     {t.score}/{t.total_questions}
                   </span>
                   <Button

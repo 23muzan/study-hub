@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Check, RotateCcw, Trash2, CheckCircle2 } from "lucide-react";
+import { Check, RotateCcw, Trash2, CheckCircle2, Play, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
+import { ExamMode } from "@/components/exam-mode";
 
 interface FailedQuestion {
   id: string;
@@ -20,6 +21,14 @@ interface FailedQuestion {
   created_at: string;
 }
 
+interface MiniQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctAnswer: number;
+  explanation: string;
+}
+
 export default function ReviewFailuresPage() {
   const [failedQuestions, setFailedQuestions] = useState<FailedQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -27,6 +36,8 @@ export default function ReviewFailuresPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [miniQuestions, setMiniQuestions] = useState<MiniQuestion[]>([]);
+  const [miniActive, setMiniActive] = useState(false);
 
   const supabase = createSupabaseBrowser();
 
@@ -101,6 +112,30 @@ export default function ReviewFailuresPage() {
     }
   };
 
+  const startMiniTest = useCallback(() => {
+    if (!failedQuestions.length) return;
+    const qs: MiniQuestion[] = failedQuestions
+      .filter((q) => Array.isArray(q.options) && q.options.length > 0)
+      .map((q) => ({
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        correctAnswer: q.correct_answer,
+        explanation: q.explanation ?? "",
+      }));
+    if (!qs.length) {
+      setError("Las preguntas falladas no tienen opciones válidas para el mini-test.");
+      return;
+    }
+    setError("");
+    setMiniQuestions(qs);
+    setMiniActive(true);
+  }, [failedQuestions]);
+
+  const exitMiniTest = useCallback(() => {
+    setMiniActive(false);
+  }, []);
+
   const q = failedQuestions[currentIndex];
   const isCorrect = selected === q?.correct_answer;
 
@@ -118,12 +153,38 @@ export default function ReviewFailuresPage() {
     );
   }
 
-  if (error) {
+  if (error && !failedQuestions.length) {
     return (
       <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
         <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
           {error}
         </div>
+      </div>
+    );
+  }
+
+  // Modo mini-test con todas las preguntas falladas seguidas (formato examen)
+  if (miniActive && miniQuestions.length > 0) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Mini-test de fallos</h1>
+            <p className="text-muted-foreground">
+              Practica seguidas las {miniQuestions.length} preguntas que fallaste, en formato examen.
+            </p>
+          </div>
+          <Button variant="outline" onClick={exitMiniTest}>
+            <ArrowLeft className="mr-2 h-4 w-4" /> Volver al repaso
+          </Button>
+        </div>
+
+        <ExamMode
+          questions={miniQuestions}
+          subject="Mini-test de fallos"
+          autoStart
+          onFinish={() => {}}
+        />
       </div>
     );
   }
@@ -153,10 +214,21 @@ export default function ReviewFailuresPage() {
             Repasa solo las preguntas que fallaste para afianzar el conocimiento.
           </p>
         </div>
-        <Button onClick={nextQuestion}>
-          <RotateCcw className="mr-2 h-4 w-4" /> Otro repaso
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={startMiniTest} className="variant-glow">
+            <Play className="mr-2 h-4 w-4" /> Hacer mini-test con mis fallos
+          </Button>
+          <Button variant="outline" onClick={nextQuestion}>
+            <RotateCcw className="mr-2 h-4 w-4" /> Otro repaso
+          </Button>
+        </div>
       </div>
+
+      {error && (
+        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+          {error}
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {failedQuestions.map((item, idx) => (

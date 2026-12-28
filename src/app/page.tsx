@@ -63,6 +63,7 @@ export default function HomePage() {
   const [examResult, setExamResult] = useState<ExamResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
@@ -127,13 +128,16 @@ export default function HomePage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const generateTest = useCallback(async (params: {
+  async function generateTest(params: {
     notes: string;
     subject: string;
     file?: { name: string; mime: string; data: string } | null;
-  }) => {
+  }) {
     setLoading(true);
     setError("");
+    setRetryAction(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90_000);
     try {
       const res = await fetch("/api/generate-test", {
         method: "POST",
@@ -143,8 +147,34 @@ export default function HomePage() {
           subject: params.subject,
           file: params.file,
         }),
+        signal: controller.signal,
       });
-      if (!res.ok) throw new Error("Error al generar el test");
+
+      if (!res.ok) {
+        let detail = "";
+        try {
+          const errData = await res.json();
+          if (typeof errData?.error === "string") detail = errData.error;
+        } catch {
+          // respuesta sin cuerpo JSON
+        }
+        const retryable =
+          res.status === 429 || res.status === 503 || res.status === 504 || res.status >= 500;
+        const friendly =
+          detail ||
+          (res.status === 429
+            ? "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar."
+            : "No se pudo generar el test. Inténtalo de nuevo en unos segundos.");
+        setError(friendly);
+        if (retryable) {
+          setRetryAction(() => () => {
+            void generateTest(params);
+          });
+        }
+        showToast("No se pudo generar", friendly, "destructive");
+        return;
+      }
+
       const data = await res.json();
       const qs: Question[] = (data.questions || []).map((q: any, i: number) => ({
         id: String(i),
@@ -160,35 +190,81 @@ export default function HomePage() {
       setActiveTab("examen");
       showToast("Test generado", `Se han creado ${qs.length} preguntas para ${params.subject}.`, "success");
     } catch (err) {
-      setError("No se pudo generar el test. Intenta de nuevo.");
-      showToast("Error", "No se pudo generar el test. Intenta de nuevo.", "destructive");
+      const aborted = err instanceof DOMException && err.name === "AbortError";
+      const friendly = aborted
+        ? "La IA gratuita está tardando más de lo normal. Puedes pulsar Reintentar en unos segundos."
+        : "No se pudo conectar con la IA. Comprueba tu conexión y pulsa Reintentar.";
+      setError(friendly);
+      setRetryAction(() => () => {
+        void generateTest(params);
+      });
+      showToast("Error", friendly, "destructive");
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, []);
+  }
 
-  const generateSummary = useCallback(async (params: { subject: string; notes?: string }): Promise<string> => {
+  async function generateSummary(params: { subject: string; notes?: string }): Promise<string> {
     setLoading(true);
+    setError("");
+    setRetryAction(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90_000);
     try {
       const res = await fetch("/api/summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params),
+        signal: controller.signal,
       });
-      if (!res.ok) throw new Error("Error al generar el resumen");
+
+      if (!res.ok) {
+        let detail = "";
+        try {
+          const errData = await res.json();
+          if (typeof errData?.error === "string") detail = errData.error;
+        } catch {
+          // respuesta sin cuerpo JSON
+        }
+        const retryable =
+          res.status === 429 || res.status === 503 || res.status === 504 || res.status >= 500;
+        const friendly =
+          detail ||
+          (res.status === 429
+            ? "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar."
+            : "No se pudo generar el resumen. Inténtalo de nuevo en unos segundos.");
+        setError(friendly);
+        if (retryable) {
+          setRetryAction(() => () => {
+            void generateSummary(params);
+          });
+        }
+        showToast("Error", friendly, "destructive");
+        return "";
+      }
+
       const data = await res.json();
       const text = data.summary || "";
       setSummary(text);
       showToast("Resumen listo", "Puntos clave generados con IA.", "success");
       return text;
     } catch (err) {
-      setError("No se pudo generar el resumen.");
-      showToast("Error", "No se pudo generar el resumen.", "destructive");
+      const aborted = err instanceof DOMException && err.name === "AbortError";
+      const friendly = aborted
+        ? "La IA gratuita está tardando más de lo normal. Puedes pulsar Reintentar en unos segundos."
+        : "No se pudo conectar con la IA. Comprueba tu conexión y pulsa Reintentar.";
+      setError(friendly);
+      setRetryAction(() => () => {
+        void generateSummary(params);
+      });
+      showToast("Error", friendly, "destructive");
       return "";
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, []);
+  }
 
   const handleExamFinish = useCallback(async (result: ExamResult) => {
     setExamResult(result);
@@ -250,6 +326,11 @@ export default function HomePage() {
       );
     } catch (err) {
       console.error("Error guardando en Supabase:", err);
+      showToast(
+        "No se pudo guardar",
+        "Tu nota se ha calculado, pero no se pudo guardar en el historial. Inténtalo de nuevo.",
+        "destructive"
+      );
     } finally {
       setSaving(false);
     }
@@ -336,8 +417,20 @@ export default function HomePage() {
       </div>
 
       {error && (
-        <div className="rounded-xl p-4 bg-destructive/5 border border-destructive/10 text-sm text-destructive animate-enter">
-          {error}
+        <div className="mt-4 rounded-xl p-4 bg-destructive/5 border border-destructive/10 text-sm text-destructive animate-enter flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <span>{error}</span>
+          {retryAction && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => retryAction()}
+              disabled={loading}
+              className="shrink-0"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5 mr-2", loading && "animate-spin")} />
+              Reintentar
+            </Button>
+          )}
         </div>
       )}
 
@@ -366,6 +459,7 @@ export default function HomePage() {
             subject={subject}
             notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
             questions={questions}
+            summary={summary}
             onGenerateSummary={generateSummary}
             onToast={showToast}
           />

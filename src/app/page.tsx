@@ -64,6 +64,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
+  const [errorActionLabel, setErrorActionLabel] = useState("Reintentar");
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
@@ -135,6 +136,7 @@ export default function HomePage() {
   }) {
     setLoading(true);
     setError("");
+    setErrorActionLabel("Reintentar");
     setRetryAction(null);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -157,6 +159,16 @@ export default function HomePage() {
           if (typeof errData?.error === "string") detail = errData.error;
         } catch {
           // respuesta sin cuerpo JSON
+        }
+        if (res.status === 401) {
+          const msg = detail || "Inicia sesión o crea una cuenta gratuita para generar tests.";
+          setError(msg);
+          setErrorActionLabel("Iniciar sesión");
+          setRetryAction(() => () => {
+            window.location.href = "/login?redirectTo=/";
+          });
+          showToast("Inicia sesión", msg, "info");
+          return;
         }
         const retryable =
           res.status === 429 || res.status === 503 || res.status === 504 || res.status >= 500;
@@ -208,6 +220,7 @@ export default function HomePage() {
   async function generateSummary(params: { subject: string; notes?: string }): Promise<string> {
     setLoading(true);
     setError("");
+    setErrorActionLabel("Reintentar");
     setRetryAction(null);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -226,6 +239,16 @@ export default function HomePage() {
           if (typeof errData?.error === "string") detail = errData.error;
         } catch {
           // respuesta sin cuerpo JSON
+        }
+        if (res.status === 401) {
+          const msg = detail || "Inicia sesión o crea una cuenta gratuita para generar resúmenes.";
+          setError(msg);
+          setErrorActionLabel("Iniciar sesión");
+          setRetryAction(() => () => {
+            window.location.href = "/login?redirectTo=/";
+          });
+          showToast("Inicia sesión", msg, "info");
+          return "";
         }
         const retryable =
           res.status === 429 || res.status === 503 || res.status === 504 || res.status >= 500;
@@ -428,7 +451,7 @@ export default function HomePage() {
               className="shrink-0"
             >
               <RefreshCw className={cn("h-3.5 w-3.5 mr-2", loading && "animate-spin")} />
-              Reintentar
+              {errorActionLabel}
             </Button>
           )}
         </div>

@@ -1,10 +1,9 @@
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GenerateSummarySchema, corsHeaders, errorResponse, isQuotaError, rateLimit, getClientIP } from "@/lib/security";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+import { generateGeminiText } from "@/lib/gemini";
+import { getApiUser } from "@/lib/api-auth";
 
 export async function OPTIONS(req: Request) {
   const origin = req.headers.get("origin");
@@ -24,6 +23,16 @@ export async function POST(req: Request) {
       return errorResponse(
         "La IA gratuita está recibiendo muchas peticiones ahora mismo. Espera unos segundos y pulsa Reintentar.",
         429,
+        origin
+      );
+    }
+
+    // Protección de cuota: solo usuarios con sesión iniciada pueden consumir Gemini.
+    const user = await getApiUser();
+    if (!user) {
+      return errorResponse(
+        "Inicia sesión o crea una cuenta gratuita para generar resúmenes y proteger la cuota de la IA.",
+        401,
         origin
       );
     }
@@ -50,8 +59,6 @@ export async function POST(req: Request) {
       return errorResponse("Falta la clave de API de Gemini", 500, origin);
     }
 
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-
     const prompt = `
 Eres un profesor experto de secundaria/instituto (sistema educativo español). Crea un RESUMEN EJECUTIVO estructurado del tema siguiente.
 
@@ -70,8 +77,9 @@ Requisitos:
 
     let text: string;
     try {
-      const result = await model.generateContent(prompt);
-      text = result.response.text();
+      // gemini-2.5-flash con respaldo automático a gemini-2.5-flash-lite ante 429/503.
+      const generated = await generateGeminiText(prompt);
+      text = generated.text;
     } catch (aiErr) {
       if (isQuotaError(aiErr)) {
         return errorResponse(

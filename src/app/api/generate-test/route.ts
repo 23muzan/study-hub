@@ -1,7 +1,6 @@
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import {
   GenerateTestSchema,
   corsHeaders,
@@ -11,8 +10,8 @@ import {
   rateLimit,
   getClientIP,
 } from "@/lib/security";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+import { generateGeminiText } from "@/lib/gemini";
+import { getApiUser } from "@/lib/api-auth";
 
 function difficultyInstruction(difficulty: "Básico" | "Examen" | "Nivel Dios"): string {
   switch (difficulty) {
@@ -45,6 +44,16 @@ export async function POST(req: Request) {
       return errorResponse(
         "La IA gratuita está recibiendo muchas peticiones ahora mismo. Espera unos segundos y pulsa Reintentar.",
         429,
+        origin
+      );
+    }
+
+    // Protección de cuota: solo usuarios con sesión iniciada pueden consumir Gemini.
+    const user = await getApiUser();
+    if (!user) {
+      return errorResponse(
+        "Inicia sesión o crea una cuenta gratuita para generar tests y proteger la cuota de la IA.",
+        401,
         origin
       );
     }
@@ -85,8 +94,6 @@ export async function POST(req: Request) {
       if (c <= 15) return [11, 15];
       return [16, 20];
     })();
-
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
     const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
 
@@ -134,8 +141,9 @@ Instrucciones de generación:
 
     let text: string;
     try {
-      const result = await model.generateContent(parts);
-      text = result.response.text();
+      // gemini-2.5-flash con respaldo automático a gemini-2.5-flash-lite ante 429/503.
+      const generated = await generateGeminiText(parts);
+      text = generated.text;
     } catch (aiErr) {
       if (isQuotaError(aiErr)) {
         return errorResponse(

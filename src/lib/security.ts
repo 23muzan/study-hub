@@ -71,12 +71,12 @@ export function exceedsMaxFileSize(base64Data: string): boolean {
 
 /**
  * Orígenes permitidos para CORS:
- * - https://pages.dev
- * - https://*.study-hub-3kp.pages.dev (incluye el dominio raíz y previews)
+ * - https://study-hub-3kp.pages.dev (dominio exacto del proyecto)
+ * - https://*.study-hub-3kp.pages.dev (previews de despliegue)
  * - http://localhost:3000 (desarrollo local)
  */
 export const ALLOWED_ORIGINS = [
-  "https://pages.dev",
+  "https://study-hub-3kp.pages.dev",
   "https://*.study-hub-3kp.pages.dev",
   "http://localhost:3000",
 ] as const;
@@ -105,12 +105,12 @@ export function validateBody<T extends z.ZodTypeAny>(
 
 /**
  * Verifica que un origen esté permitido para CORS.
- * Acepta https://pages.dev, https://study-hub-3kp.pages.dev,
- * sus subdominios *.study-hub-3kp.pages.dev y http://localhost:3000.
+ * Acepta https://study-hub-3kp.pages.dev, sus subdominios
+ * *.study-hub-3kp.pages.dev y http://localhost:3000.
  */
 export function isOriginAllowed(origin: string): boolean {
   if (!origin) return false;
-  if (origin === "https://pages.dev" || origin === "http://localhost:3000") {
+  if (origin === "https://study-hub-3kp.pages.dev" || origin === "http://localhost:3000") {
     return true;
   }
   try {

@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "StudyHub - Estudio inteligente",
-  description: "Genera tests y flashcards, repasa tus fallos y lleva tu progreso por asignaturas.",
+  description: "Genera tests, flashcards y repasos con IA. App EdTech gratuita y móvil primera.",
 };
 
 export default function RootLayout({
@@ -18,10 +18,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" suppressHydrationWarning>
-      <body className={`${inter.variable} font-sans antialiased min-h-screen`}>
+      <body className={`${inter.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
         <ThemeProvider>
           <Navbar />
-          <main className="max-w-6xl mx-auto px-4 py-6 space-y-8">{children}</main>
+          <main className="max-w-6xl mx-auto px-4 pb-12 space-y-8">{children}</main>
         </ThemeProvider>
       </body>
     </html>

@@ -1,0 +1,254 @@
+"use client";
+
+import { useState, useCallback, useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, Check, RefreshCw, Flame, Target, Star } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
+
+interface FlashCard {
+  id: string;
+  front: string;
+  back: string;
+  subject?: string;
+}
+
+interface Flashcards3DProps {
+  cards: FlashCard[];
+  subject: string;
+  onMasteryUpdate?: (id: string, mastered: boolean) => void;
+}
+
+const CARD_WIDTH = 320;
+const CARD_HEIGHT = 420;
+
+export function Flashcards3D({ cards, subject, onMasteryUpdate }: Flashcards3DProps) {
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [mastered, setMastered] = useState<Set<string>>(new Set());
+  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [rotateY, setRotateY] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const card = cards[index];
+  const isMastered = mastered.has(card.id);
+  const masteryPercent = cards.length ? Math.round((mastered.size / cards.length) * 100) : 0;
+  const streak = computeStreak();
+
+  const flip = () => setFlipped((f) => !f);
+  const next = () => {
+    setFlipped(false);
+    setIndex((i) => (i + 1) % cards.length);
+    setRotateY(0);
+  };
+  const prev = () => {
+    setFlipped(false);
+    setIndex((i) => (i - 1 + cards.length) % cards.length);
+    setRotateY(0);
+  };
+  const toggleMastery = () => {
+    setMastered((prev) => {
+      const next = new Set(prev);
+      if (next.has(card.id)) next.delete(card.id);
+      else next.add(card.id);
+      onMasteryUpdate?.(card.id, !prev.has(card.id));
+      return next;
+    });
+    setFlipped(false);
+  };
+
+  // Touch / mouse drag for rotation hint
+  const handleDragStart = (e: React.MouseEvent | React.TouchEvent) => {
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    setDragStart({ x: clientX, y: 0 });
+  };
+  const handleDragEnd = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!dragStart) return;
+    const clientX = "touches" in e ? e.changedTouches[0].clientX : e.clientX;
+    const diff = clientX - dragStart.x;
+    if (Math.abs(diff) > 60) {
+      if (diff > 0) prev();
+      else next();
+    }
+    setRotateY(0);
+    setDragStart(null);
+  };
+  const handleDragMove = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!dragStart) return;
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    setRotateY((clientX - dragStart.x) / 4);
+  };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    const move = (e: MouseEvent) => handleDragMove(e as unknown as React.MouseEvent);
+    const up = (e: MouseEvent) => handleDragEnd(e as unknown as React.MouseEvent);
+    el?.addEventListener("mousemove", move);
+    el?.addEventListener("mouseup", up);
+    el?.addEventListener("mouseleave", up);
+    return () => {
+      el?.removeEventListener("mousemove", move);
+      el?.removeEventListener("mouseup", up);
+      el?.removeEventListener("mouseleave", up);
+    };
+  }, []);
+
+  function computeStreak() {
+    let s = 0;
+    for (let i = index; i >= 0; i--) {
+      if (mastered.has(cards[i]?.id)) s++;
+      else break;
+    }
+    return s;
+  }
+
+  if (!cards.length) {
+    return (
+      <Card className="rounded-2xl border-glow p-8 text-center shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-xl font-bold">Flashcards 3D</CardTitle>
+          <CardDescription>Genera un examen para desbloquear las tarjetas de repaso.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">No hay tarjetas disponibles todavía.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between px-2">
+        <div className="flex items-center gap-2">
+          <Flame className="h-5 w-5 text-amber-500" />
+          <span className="font-bold text-lg">Racha: {streak}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Target className="h-5 w-5 text-muted-foreground" />
+          <span className="text-sm font-medium">{masteryPercent}% dominio</span>
+        </div>
+      </div>
+      <Progress value={masteryPercent} className="h-2" />
+
+      <div
+        ref={containerRef}
+        onMouseDown={handleDragStart}
+        onMouseUp={handleDragEnd}
+        onMouseLeave={handleDragEnd}
+        onTouchStart={handleDragStart}
+        onTouchEnd={handleDragEnd}
+        className="relative w-full max-w-md mx-auto aspect-[3/4] perspective-1000"
+      >
+        <div
+          className={`relative w-full h-full transition-transform duration-500 ease-out transform-style-3d rotate-y-[${rotateY}deg]`}
+        >
+          <div
+            className={`absolute w-full h-full preserve-3d transition-transform duration-500 ease-out ${
+              flipped ? "rotate-y-180" : ""
+            }`}
+          >
+            {/* Front */}
+            <div
+              className={`absolute w-full h-full rounded-2xl border border-card bg-card shadow-xl p-6 backface-hidden flex flex-col ${flipped ? "opacity-0" : "opacity-100"}`}
+            >
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="outline" className="text-xs">Delante</Badge>
+                  <Badge variant="secondary" className="text-xs">{index + 1}/{cards.length}</Badge>
+                </div>
+                <CardTitle className="text-lg font-bold leading-tight">{card.front}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex-1 text-muted-foreground text-sm leading-relaxed">
+                Toca o haz clic para voltear y ver la respuesta.
+              </CardContent>
+              <CardFooter className="pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">Desliza para navegar</span>
+                  <Button variant="ghost" size="icon" onClick={flip}>
+                    <RefreshCw className="h-4 w-4" />
+                  </Button>
+                </div>
+              </CardFooter>
+            </div>
+            {/* Back */}
+            <div
+              className={`absolute w-full h-full rounded-2xl border border-card bg-card shadow-xl p-6 backface-hidden flex flex-col transform rotate-y-180 ${!flipped ? "opacity-0" : "opacity-100"}`}
+            >
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <Badge variant="success" className="text-xs">Respuesta</Badge>
+                  <Badge variant="secondary" className="text-xs">{index + 1}/{cards.length}</Badge>
+                </div>
+                <CardTitle className="text-lg font-bold leading-tight text-green-700 dark:text-green-400">{card.back}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex-1 space-y-3">
+                <div className="flex items-center justify-between">
+                  <button
+                    onClick={() => {
+                      setMastered((prev) => {
+                        const next = new Set(prev);
+                        next.add(card.id);
+                        onMasteryUpdate?.(card.id, true);
+                        return next;
+                      });
+                    }}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-50 border border-green-200 text-green-700 text-xs font-semibold hover:bg-green-100 transition-colors dark:bg-green-900/20 dark:border-green-800/50 dark:text-green-400"
+                  >
+                    <Check className="h-3 w-3" /> Dominada
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMastered((prev) => {
+                        const next = new Set(prev);
+                        next.delete(card.id);
+                        onMasteryUpdate?.(card.id, false);
+                        return next;
+                      });
+                    }}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold hover:bg-amber-100 transition-colors dark:bg-amber-900/20 dark:border-amber-800/50 dark:text-amber-400"
+                  >
+                    Repasar
+                  </button>
+                </div>
+                {card.subject && (
+                  <p className="text-xs text-muted-foreground border-t pt-3">{card.subject}</p>
+                )}
+              </CardContent>
+              <CardFooter className="pt-3">
+                <Button variant="ghost" size="icon" onClick={flip}>
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </CardFooter>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between px-2">
+        <Button variant="outline" onClick={prev} disabled={index === 0} className="w-10">
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+        <div className="flex -space-x-2">
+          {cards.map((_, i) => (
+            <div
+              key={i}
+              className={cn(
+                "w-2 h-2 rounded-full transition-all",
+                i === index
+                  ? "bg-primary w-6 ring-2 ring-offset-1 ring-ring"
+                  : mastered.has(cards[i].id)
+                    ? "bg-green-500"
+                    : "bg-border",
+              )}
+            />
+          ))}
+        </div>
+        <Button variant="outline" onClick={next} disabled={index === cards.length - 1} className="w-10">
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}

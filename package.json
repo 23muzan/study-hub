@@ -33,7 +33,7 @@
     "eslint-config-next": "15.5.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vercel": "^69.10.0",
+    "vercel": "47.0.4",
     "wrangler": "^4.177.0"
   }
 }

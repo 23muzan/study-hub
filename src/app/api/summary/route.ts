@@ -2,32 +2,48 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GenerateSummarySchema, corsHeaders, errorResponse, rateLimit, getClientIP } from "@/lib/security";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
-type SummaryBody = {
-  subject: string;
-  notes?: string;
-};
+export async function OPTIONS(req: Request) {
+  const origin = req.headers.get("origin");
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders(origin),
+  });
+}
 
 export async function POST(req: Request) {
   try {
-    const body: SummaryBody = await req.json();
+    const origin = req.headers.get("origin");
+    const ip = getClientIP(req);
 
-    if (!body.subject) {
-      return NextResponse.json({ error: "Falta la asignatura" }, { status: 400 });
+    const limit = rateLimit(ip);
+    if (!limit.allowed) {
+      return errorResponse("Demasiadas peticiones. Intenta de nuevo en un minuto.", 429);
     }
-    if (!body.notes) {
-      return NextResponse.json(
-        { error: "Faltan apuntes para resumir" },
-        { status: 400 },
-      );
+
+    const body = await req.json();
+    const validation = GenerateSummarySchema.safeParse(body);
+
+    if (!validation.success) {
+      const issues = validation.error.issues
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join(", ");
+      return errorResponse(`Datos inválidos: ${issues}`, 400);
+    }
+
+    const { subject, notes } = validation.data;
+
+    if (!subject) {
+      return errorResponse("Falta la asignatura", 400);
+    }
+    if (!notes) {
+      return errorResponse("Faltan apuntes para resumir", 400);
     }
     if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json(
-        { error: "Falta la clave de API de Gemini (GEMINI_API_KEY)" },
-        { status: 500 },
-      );
+      return errorResponse("Falta la clave de API de Gemini", 500);
     }
 
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
@@ -35,10 +51,10 @@ export async function POST(req: Request) {
     const prompt = `
 Eres un profesor experto de secundaria/instituto (sistema educativo español). Crea un RESUMEN EJECUTIVO estructurado del tema siguiente.
 
-Asignatura: ${body.subject}
+Asignatura: ${subject}
 
 Apuntes / material:
-${body.notes}
+${notes}
 
 Requisitos:
 - Extrae los 5-8 puntos clave más importantes del tema.
@@ -51,12 +67,12 @@ Requisitos:
     const result = await model.generateContent(prompt);
     const text = result.response.text();
 
-    return NextResponse.json({ summary: text.trim() });
+    return NextResponse.json(
+      { summary: text.trim() },
+      { headers: corsHeaders(origin) }
+    );
   } catch (err) {
     console.error(err);
-    return NextResponse.json(
-      { error: "Error generando el resumen con la IA" },
-      { status: 500 },
-    );
+    return errorResponse("Error generando el resumen con la IA", 500);
   }
 }

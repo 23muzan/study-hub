@@ -1,26 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Mail, Lock, Send } from "lucide-react";
+import { Mail, Lock, Send, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { createBrowserClient } from "@supabase/ssr";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [supabase, setSupabase] = useState<any>(null);
+
+  useEffect(() => {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseUrl && supabaseAnonKey) {
+      setSupabase(createBrowserClient(supabaseUrl, supabaseAnonKey));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: authListener } = supabase.auth.onAuthStateChange((event: any, session: any) => {
+      if (event === "SIGNED_IN" && session) {
+        const redirectTo = new URLSearchParams(window.location.search).get("redirectTo") || "/";
+        router.push(redirectTo);
+        router.refresh();
+      }
+    });
+    return () => {
+      authListener?.subscription.unsubscribe();
+    };
+  }, [supabase, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Placeholder: aquí se conectará con Supabase Auth (email + Google)
-    alert("Iniciando sesión con " + email);
+    setError("");
+    setLoading(true);
+    if (!supabase) {
+      setError("Supabase no está configurado. Falta NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+      setLoading(false);
+      return;
+    }
+    try {
+      const { error: err } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (err) throw err;
+    } catch (err: any) {
+      setError(err.message || "Error al iniciar sesión. Verifica tus credenciales.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleGoogle = async () => {
-    alert("Iniciando sesión con Google (requiere configurar proveedor en Supabase)");
+    setError("");
+    setLoading(true);
+    if (!supabase) {
+      setError("Supabase no está configurado.");
+      setLoading(false);
+      return;
+    }
+    try {
+      const { error: err } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (err) throw err;
+    } catch (err: any) {
+      setError(err.message || "Error al iniciar sesión con Google.");
+      setLoading(false);
+    }
   };
+
+  const notConfigured = !supabase;
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
@@ -32,42 +96,74 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Correo electrónico</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="nombre@correo.es"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="left-[28px] pl-9"
-              />
+          {notConfigured && (
+            <div className="rounded-lg p-3 bg-warning/10 border border-warning/20 text-sm text-warning">
+              Supabase no está configurado. Añade NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en las variables de entorno.
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Contraseña</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="left-[28px] pl-9"
-              />
+          )}
+          {error && !notConfigured && (
+            <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+              {error}
             </div>
-            <Button type="submit" className="w-full">Ingresar</Button>
-          </form>
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
+          )}
+          {!notConfigured && (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Correo electrónico</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="nombre@correo.es"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="left-[28px] pl-9"
+                  disabled={loading}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Contraseña</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="left-[28px] pl-9"
+                  disabled={loading}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? (
+                  <>
+                    <ArrowRight className="h-4 w-4 animate-spin mr-2" />
+                    Entrando…
+                  </>
+                ) : (
+                  <>Ingresar</>
+                )}
+              </Button>
+            </form>
+          )}
+          {!notConfigured && (
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-card px-2 text-muted-foreground">O continúa con</span>
+              </div>
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">O continúa con</span>
-            </div>
-          </div>
-          <Button variant="outline" className="w-full" onClick={handleGoogle} disabled>
-            <Send className="mr-2 h-4 w-4" /> Google
-          </Button>
+          )}
+          {!notConfigured && (
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={handleGoogle}
+              disabled={loading}
+            >
+              <Send className="mr-2 h-4 w-4" /> Google
+            </Button>
+          )}
         </CardContent>
         <CardFooter className="flex flex-col gap-2 text-center">
           <p className="text-sm text-muted-foreground">

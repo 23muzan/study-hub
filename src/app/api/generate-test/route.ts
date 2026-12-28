@@ -2,32 +2,11 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GenerateTestSchema, corsHeaders, errorResponse, isOriginAllowed, rateLimit, getClientIP } from "@/lib/security";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
-type FileInput = {
-  name: string;
-  mime: string;
-  data: string; // data URL o base64
-};
-
-type GenerateBody = {
-  notes?: string;
-  subject: string;
-  count?: number;
-  difficulty?: "Básico" | "Examen" | "Nivel Dios";
-  penalty?: boolean;
-  file?: FileInput;
-};
-
-function countToRange(count: number): [number, number] {
-  if (count <= 5) return [5, 5];
-  if (count <= 10) return [6, 10];
-  if (count <= 15) return [11, 15];
-  return [16, 20];
-}
-
-function difficultyInstruction(difficulty: GenerateBody["difficulty"]): string {
+function difficultyInstruction(difficulty: "Básico" | "Examen" | "Nivel Dios"): string {
   switch (difficulty) {
     case "Básico":
       return "Preguntas directas, conceptos básicos, opciones claras y poco ambiguas.";
@@ -39,33 +18,54 @@ function difficultyInstruction(difficulty: GenerateBody["difficulty"]): string {
   }
 }
 
-function extractTextFromDataUrl(dataUrl: string): string {
-  // Se envía el data URL tal cual; Gemini lo interpreta vía inlineData.
-  return dataUrl;
+export async function OPTIONS(req: Request) {
+  const origin = req.headers.get("origin");
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders(origin),
+  });
 }
 
 export async function POST(req: Request) {
   try {
-    const body: GenerateBody = await req.json();
+    const origin = req.headers.get("origin");
+    const ip = getClientIP(req);
 
-    if (!body.subject) {
-      return NextResponse.json({ error: "Falta la asignatura" }, { status: 400 });
+    // Rate limiting
+    const limit = rateLimit(ip);
+    if (!limit.allowed) {
+      return errorResponse("Demasiadas peticiones. Intenta de nuevo en un minuto.", 429);
     }
-    if (!body.notes && !body.file) {
-      return NextResponse.json(
-        { error: "Faltan apuntes o archivo (PDF/imagen)" },
-        { status: 400 },
-      );
+
+    const body = await req.json();
+    const validation = GenerateTestSchema.safeParse(body);
+
+    if (!validation.success) {
+      const issues = validation.error.issues
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join(", ");
+      return errorResponse(`Datos inválidos: ${issues}`, 400);
+    }
+
+    const { notes, subject, count, difficulty, penalty, file } = validation.data;
+
+    if (!subject) {
+      return errorResponse("Falta la asignatura", 400);
+    }
+    if (!notes && !file) {
+      return errorResponse("Faltan apuntes o archivo (PDF/imagen)", 400);
     }
     if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json(
-        { error: "Falta la clave de API de Gemini (GEMINI_API_KEY)" },
-        { status: 500 },
-      );
+      return errorResponse("Falta la clave de API de Gemini", 500);
     }
 
-    const [minQ, maxQ] = countToRange(body.count || 10);
-    const diff = difficultyInstruction(body.difficulty);
+    const [minQ, maxQ] = (() => {
+      const c = Number(count);
+      if (c <= 5) return [5, 5];
+      if (c <= 10) return [6, 10];
+      if (c <= 15) return [11, 15];
+      return [16, 20];
+    })();
 
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
@@ -74,10 +74,10 @@ export async function POST(req: Request) {
     const prompt = `
 Eres un profesor experto de secundaria/instituto (sistema educativo español). Genera un cuestionario tipo test a partir del material siguiente.
 
-Asignatura: ${body.subject}
+Asignatura: ${subject}
 Cantidad de preguntas: entre ${minQ} y ${maxQ}.
-Dificultad: ${diff}
-${body.penalty ? "- Ten en cuenta que se aplicará penalización tipo examen: cada 3 fallos restan 1 acierto." : ""}
+Dificultad: ${difficultyInstruction(difficulty)}
+${penalty ? "- Ten en cuenta que se aplicará penalización tipo examen: cada 3 fallos restan 1 acierto." : ""}
 
 Instrucciones de generación:
 - Crea preguntas tipo test de 4 opciones (A, B, C, D).
@@ -99,19 +99,16 @@ Instrucciones de generación:
 - No añadas texto antes ni después del JSON.
 `;
 
-    // Si hay archivo adjunto (PDF o imagen), usamos inlineData base64 nativo de Gemini (Edge-compatible)
-    if (body.file) {
-      const mime = body.file.mime;
-      // Extraer base64 sin el prefijo data:...
-      const base64 = body.file.data.includes(",")
-        ? body.file.data.split(",")[1]
-        : body.file.data;
-      parts.push({ inlineData: { mimeType: mime, data: base64 } });
+    // Archivo adjunto vía inlineData base64 nativo de Gemini (Edge-compatible)
+    if (file) {
+      const base64 = file.data.includes(",")
+        ? file.data.split(",")[1]
+        : file.data;
+      parts.push({ inlineData: { mimeType: file.mime, data: base64 } });
     }
 
-    // Texto de notas si lo hay
-    if (body.notes) {
-      parts.push({ text: `Apuntes / texto:\n${body.notes}\n\n` });
+    if (notes) {
+      parts.push({ text: `Apuntes / texto:\n${notes}\n\n` });
     }
 
     parts.push({ text: prompt });
@@ -123,12 +120,12 @@ Instrucciones de generación:
     const jsonText = jsonMatch ? jsonMatch[0] : text;
     const questions = JSON.parse(jsonText);
 
-    return NextResponse.json({ questions, count: questions.length });
+    return NextResponse.json(
+      { questions, count: questions.length },
+      { headers: corsHeaders(origin) }
+    );
   } catch (err) {
     console.error(err);
-    return NextResponse.json(
-      { error: "Error generando el test con la IA" },
-      { status: 500 },
-    );
+    return errorResponse("Error generando el test con la IA", 500);
   }
 }

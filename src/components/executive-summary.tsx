@@ -11,20 +11,19 @@ interface ExecutiveSummaryProps {
   subject: string;
   notes?: string;
   questions?: Array<{ question: string; explanation: string }>;
+  summary: string;
   onGenerateSummary: (params: { subject: string; notes?: string }) => Promise<string>;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function ExecutiveSummary({ subject, notes, questions, onGenerateSummary, onToast }: ExecutiveSummaryProps) {
-  const [summary, setSummary] = useState("");
+export function ExecutiveSummary({ subject, notes, questions, summary, onGenerateSummary, onToast }: ExecutiveSummaryProps) {
   const [generating, setGenerating] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const generate = useCallback(async () => {
     setGenerating(true);
     try {
-      const text = await onGenerateSummary({ subject, notes });
-      setSummary(text);
+      await onGenerateSummary({ subject, notes });
     } finally {
       setGenerating(false);
     }

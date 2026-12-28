@@ -2,7 +2,7 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { GenerateSummarySchema, corsHeaders, errorResponse, rateLimit, getClientIP } from "@/lib/security";
+import { GenerateSummarySchema, corsHeaders, errorResponse, isQuotaError, rateLimit, getClientIP } from "@/lib/security";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -21,7 +21,11 @@ export async function POST(req: Request) {
 
     const limit = rateLimit(ip);
     if (!limit.allowed) {
-      return errorResponse("Demasiadas peticiones. Intenta de nuevo en un minuto.", 429);
+      return errorResponse(
+        "La IA gratuita está recibiendo muchas peticiones ahora mismo. Espera unos segundos y pulsa Reintentar.",
+        429,
+        origin
+      );
     }
 
     const body = await req.json();
@@ -31,19 +35,19 @@ export async function POST(req: Request) {
       const issues = validation.error.issues
         .map((i) => `${i.path.join(".")}: ${i.message}`)
         .join(", ");
-      return errorResponse(`Datos inválidos: ${issues}`, 400);
+      return errorResponse(`Datos inválidos: ${issues}`, 400, origin);
     }
 
     const { subject, notes } = validation.data;
 
     if (!subject) {
-      return errorResponse("Falta la asignatura", 400);
+      return errorResponse("Falta la asignatura", 400, origin);
     }
     if (!notes) {
-      return errorResponse("Faltan apuntes para resumir", 400);
+      return errorResponse("Faltan apuntes para resumir", 400, origin);
     }
     if (!process.env.GEMINI_API_KEY) {
-      return errorResponse("Falta la clave de API de Gemini", 500);
+      return errorResponse("Falta la clave de API de Gemini", 500, origin);
     }
 
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
@@ -64,8 +68,20 @@ Requisitos:
 - No añadas texto antes ni después de la lista.
 `;
 
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    let text: string;
+    try {
+      const result = await model.generateContent(prompt);
+      text = result.response.text();
+    } catch (aiErr) {
+      if (isQuotaError(aiErr)) {
+        return errorResponse(
+          "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar.",
+          429,
+          origin
+        );
+      }
+      throw aiErr;
+    }
 
     return NextResponse.json(
       { summary: text.trim() },
@@ -73,6 +89,17 @@ Requisitos:
     );
   } catch (err) {
     console.error(err);
-    return errorResponse("Error generando el resumen con la IA", 500);
+    if (isQuotaError(err)) {
+      return errorResponse(
+        "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar.",
+        429,
+        req.headers.get("origin")
+      );
+    }
+    return errorResponse(
+      "No se pudo generar el resumen. Inténtalo de nuevo en unos segundos.",
+      500,
+      req.headers.get("origin")
+    );
   }
 }

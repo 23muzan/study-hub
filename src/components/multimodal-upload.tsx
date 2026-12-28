@@ -11,8 +11,11 @@ import { cn } from "@/lib/utils";
 
 type FileKind = "pdf" | "image" | "text";
 
+const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+
 interface MultimodalUploadProps {
-  onGenerate: (params: { notes: string; subject: string; file?: { name: string; mime: string; data: string } | null }) => void;
+  onGenerate: (params: { notes: string; subject: string; file?: { name: string; mime: string; data: string } | null }) => Promise<void> | void;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
@@ -24,12 +27,16 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
 
-  const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+  const loadFile = useCallback((f: File) => {
+    if (!ALLOWED_TYPES.includes(f.type)) {
       setError("Solo se permiten PDF, JPG, PNG y WEBP.");
       onToast?.("Tipo no permitido", "Solo PDF, JPG, PNG y WEBP.", "destructive");
+      return;
+    }
+    if (f.size > MAX_FILE_SIZE_BYTES) {
+      const msg = "El archivo supera el límite de 8 MB. Prueba con un archivo más pequeño.";
+      setError(msg);
+      onToast?.("Archivo demasiado grande", msg, "destructive");
       return;
     }
     const reader = new FileReader();
@@ -42,24 +49,20 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
     reader.readAsDataURL(f);
   }, [onToast]);
 
+  const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    loadFile(f);
+    // Permite volver a seleccionar el mismo archivo si se cambia.
+    e.target.value = "";
+  }, [loadFile]);
+
   const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     const f = e.dataTransfer.files?.[0];
     if (!f) return;
-    if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(f.type)) {
-      setError("Solo se permiten PDF, JPG, PNG y WEBP.");
-      onToast?.("Tipo no permitido", "Solo PDF, JPG, PNG y WEBP.", "destructive");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFile({ name: f.name, mime: f.type, data: reader.result as string });
-      setKind(f.type === "application/pdf" ? "pdf" : "image");
-      setError("");
-      onToast?.("Archivo cargado", f.name, "success");
-    };
-    reader.readAsDataURL(f);
-  }, [onToast]);
+    loadFile(f);
+  }, [loadFile]);
 
   const removeFile = () => {
     setFile(null);
@@ -81,7 +84,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
     setGenerating(true);
     setError("");
     try {
-      onGenerate({ notes, subject, file });
+      await onGenerate({ notes, subject, file });
     } finally {
       setGenerating(false);
     }
@@ -95,7 +98,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
   const Icon = iconByKind[kind];
 
   return (
-    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl variant='border-glow'">
+    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl">
       <CardHeader className="pb-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
@@ -172,7 +175,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               <Plus className="h-5 w-5" />
             </div>
             <p className="text-sm font-medium text-foreground">Arrastra y suelta un archivo aquí</p>
-            <p className="text-xs text-muted-foreground">PDF, JPG, PNG, WEBP · hasta ~10 MB</p>
+            <p className="text-xs text-muted-foreground">PDF, JPG, PNG, WEBP · hasta 8 MB</p>
           </div>
           <input type="file" accept=".pdf,.jpg,.png,.webp" onChange={handleFile} className="hidden" />
           <button

@@ -26,7 +26,7 @@ export const GenerateTestSchema = z.object({
         "image/png",
         "image/webp",
       ]),
-      data: z.string().min(1),
+      data: z.string().min(1).max(11_500_000, "El archivo supera el límite de 8 MB"),
     })
     .optional()
     .nullable(),
@@ -55,25 +55,36 @@ export const ALLOWED_MIME_TYPES = [
 ] as const;
 
 /**
- * Tamaño máximo de archivo en bytes (~10 MB).
+ * Tamaño máximo de archivo en bytes (8 MB).
  */
-export const MAX_FILE_SIZE = 10 * 1024 * 1024;
+export const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
 /**
- * Dominios permitidos para CORS.
- * - https://pages.dev : dominio raíz de Cloudflare Pages
- * - *.study-hub-3kp.pages.dev : previews de despliegue
- * - http://localhost:3000 : desarrollo local
+ * Comprueba si un archivo en base64/data URL supera el máximo permitido.
+ */
+export function exceedsMaxFileSize(base64Data: string): boolean {
+  const base64 = base64Data.includes(",") ? base64Data.split(",")[1] : base64Data;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const bytes = Math.floor((base64.length * 3) / 4) - padding;
+  return bytes > MAX_FILE_SIZE;
+}
+
+/**
+ * Orígenes permitidos para CORS:
+ * - https://pages.dev
+ * - https://*.study-hub-3kp.pages.dev (incluye el dominio raíz y previews)
+ * - http://localhost:3000 (desarrollo local)
  */
 export const ALLOWED_ORIGINS = [
   "https://pages.dev",
+  "https://*.study-hub-3kp.pages.dev",
   "http://localhost:3000",
 ] as const;
 
 /**
- * Sufijo permitido para previews de Cloudflare Pages.
+ * Dominio de Cloudflare Pages del proyecto.
  */
-export const ALLOWED_PREVIEW_SUFFIX = ".study-hub-3kp.pages.dev";
+export const PAGES_HOSTNAME = "study-hub-3kp.pages.dev";
 
 /**
  * Valida un body de request contra un esquema Zod.
@@ -94,13 +105,23 @@ export function validateBody<T extends z.ZodTypeAny>(
 
 /**
  * Verifica que un origen esté permitido para CORS.
- * Acepta dominios exactos y subdominios de *.study-hub-3kp.pages.dev.
+ * Acepta https://pages.dev, https://study-hub-3kp.pages.dev,
+ * sus subdominios *.study-hub-3kp.pages.dev y http://localhost:3000.
  */
 export function isOriginAllowed(origin: string): boolean {
-  if (ALLOWED_ORIGINS.includes(origin as (typeof ALLOWED_ORIGINS)[number])) {
+  if (!origin) return false;
+  if (origin === "https://pages.dev" || origin === "http://localhost:3000") {
     return true;
   }
-  return origin.endsWith(ALLOWED_PREVIEW_SUFFIX);
+  try {
+    const url = new URL(origin);
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === PAGES_HOSTNAME || url.hostname.endsWith(`.${PAGES_HOSTNAME}`))
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -113,16 +134,42 @@ export function corsHeaders(origin: string | null): Record<string, string> {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
-    "Vary": "Origin",
+    Vary: "Origin",
   };
 }
 
 /**
- * Respuesta de error estandarizada.
+ * Respuesta de error estandarizada (con cabeceras CORS para que el navegador
+ * pueda leer el mensaje y mostrar el botón de reintentar).
  */
-export function errorResponse(message: string, status: number = 400): Response {
+export function errorResponse(
+  message: string,
+  status: number = 400,
+  origin: string | null = null
+): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...corsHeaders(origin),
+    },
   });
+}
+
+/**
+ * Detecta errores de cuota o saturación de la API gratuita de Gemini.
+ */
+export function isQuotaError(err: unknown): boolean {
+  const raw = err as { status?: number; message?: string; statusText?: string } | null;
+  if (!raw) return false;
+  const text = `${raw.status ?? ""} ${raw.statusText ?? ""} ${raw.message ?? ""}`.toLowerCase();
+  return (
+    raw.status === 429 ||
+    text.includes("429") ||
+    text.includes("resource_exhausted") ||
+    text.includes("quota") ||
+    text.includes("rate limit") ||
+    text.includes("too many requests")
+  );
 }

@@ -33,7 +33,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const card = cards[index];
-  const isMastered = mastered.has(card.id);
+  const isMastered = card ? mastered.has(card.id) : false;
   const masteryPercent = cards.length ? Math.round((mastered.size / cards.length) * 100) : 0;
   const streak = computeStreak();
 
@@ -94,6 +94,30 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
     };
   }, []);
 
+  // Atajos de teclado: Espacio para voltear, flechas ← → para navegar.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (i < cards.length - 1 ? i + 1 : i));
+        setRotateY(0);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (i > 0 ? i - 1 : i));
+        setRotateY(0);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cards.length]);
+
   function computeStreak() {
     let s = 0;
     for (let i = index; i >= 0; i--) {
@@ -105,7 +129,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
 
   if (!cards.length) {
     return (
-      <Card className="rounded-3xl border-glow p-12 text-center shadow-2xl variant='border-glow'">
+      <Card className="rounded-3xl border-glow p-12 text-center shadow-2xl">
         <CardContent className="space-y-6">
           <div className="flex items-center justify-center">
             <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary mb-4">
@@ -143,7 +167,8 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
         className="relative w-full max-w-md mx-auto aspect-[3/4] perspective-1000"
       >
         <div
-          className={`relative w-full h-full transition-transform duration-500 ease-out transform-style-3d rotate-y-[${rotateY}deg]`}
+          className="relative w-full h-full transition-transform duration-500 ease-out transform-style-3d"
+          style={{ transform: `rotateY(${rotateY}deg)` }}
         >
           <div
             className={`absolute w-full h-full preserve-3d transition-transform duration-500 ease-out ${
@@ -152,7 +177,14 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
           >
             {/* Front */}
             <div
-              className={`absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col ${flipped ? "opacity-0" : "opacity-100"}`}
+              onClick={flip}
+              role="button"
+              tabIndex={0}
+              aria-label="Voltear flashcard"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") flip();
+              }}
+              className={`absolute w-full h-full rounded-3xl border border-card bg-card shadow-2xl p-6 backface-hidden flex flex-col cursor-pointer ${flipped ? "opacity-0 pointer-events-none" : "opacity-100"}`}
             >
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
@@ -162,12 +194,19 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
                 <CardTitle className="text-lg font-bold leading-tight">{card.front}</CardTitle>
               </CardHeader>
               <CardContent className="flex-1 text-muted-foreground text-sm leading-relaxed">
-                Toca o haz clic para voltear y ver la respuesta.
+                Toca, haz clic o pulsa <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-mono">Espacio</kbd> para voltear y ver la respuesta.
               </CardContent>
               <CardFooter className="pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">Desliza para navegar</span>
-                  <Button variant="ghost" size="icon" onClick={flip}>
+                  <span className="text-xs text-muted-foreground">Desliza o usa ← → para navegar</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      flip();
+                    }}
+                  >
                     <RefreshCw className="h-4 w-4" />
                   </Button>
                 </div>

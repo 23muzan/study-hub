@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
-import { Play, RefreshCw, Timer, CheckCircle2, AlertCircle, FileText, ChevronLeft, ChevronRight, Film } from "lucide-react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { Play, RefreshCw, Timer, CheckCircle2, AlertCircle, FileText, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +10,16 @@ import { cn } from "@/lib/utils";
 
 export type Difficulty = "Básico" | "Examen" | "Nivel Dios";
 
+interface ExamQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctAnswer: number;
+  explanation: string;
+}
+
 interface ExamModeProps {
-  questions: Array<{
-    id: string;
-    question: string;
-    options: string[];
-    correctAnswer: number;
-    explanation: string;
-  }>;
+  questions: ExamQuestion[];
   subject: string;
   onFinish: (result: {
     score: number;
@@ -27,57 +29,102 @@ interface ExamModeProps {
     answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
   }) => void;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
+  /** Si es true, arranca directamente el examen con TODAS las preguntas recibidas. */
+  autoStart?: boolean;
 }
 
 const QUESTION_COUNTS = [5, 10, 15, 20];
 const DIFFICULTIES: Difficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
-export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProps) {
+function computeResults(questions: ExamQuestion[], answers: (number | null)[], penalty: boolean) {
+  let correct = 0;
+  let wrong = 0;
+  const details = questions.map((q, i) => {
+    const userAnswer = answers[i] ?? null;
+    const isCorrect = userAnswer === q.correctAnswer;
+    if (isCorrect) correct++;
+    else if (userAnswer !== null) wrong++;
+    return { correct: isCorrect, userAnswer, correctAnswer: q.correctAnswer, q };
+  });
+  const rawScore = penalty ? Math.max(0, correct - Math.floor(wrong / 3)) : correct;
+  const total = questions.length;
+  const divisor = total > 0 ? total : 1;
+  const percentage = Math.round((rawScore / divisor) * 100);
+  const grade = Math.round((rawScore / divisor) * 10) / 10;
+  return { correct, wrong, rawScore, total, percentage, grade, details };
+}
+
+export function ExamMode({ questions, subject, onFinish, autoStart = false }: ExamModeProps) {
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<Difficulty>("Examen");
   const [penalty, setPenalty] = useState(false);
-  const [phase, setPhase] = useState<"setup" | "exam" | "results">("setup");
+  const [phase, setPhase] = useState<"setup" | "exam" | "results">(autoStart ? "exam" : "setup");
   const [current, setCurrent] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>([]);
-  const [startedAt, setStartedAt] = useState<number>(0);
-  const [timeLeft, setTimeLeft] = useState<number>(0);
-  const [timerRunning, setTimerRunning] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [answers, setAnswers] = useState<(number | null)[]>(() =>
+    Array(autoStart ? questions.length : 0).fill(null)
+  );
+  const [timeLeft, setTimeLeft] = useState<number>(() => (autoStart ? questions.length * 45 : 0));
+  const [timerRunning, setTimerRunning] = useState(autoStart);
+  const reportedRef = useRef(false);
 
-  const examQuestions = questions.slice(0, count);
+  const examQuestions = useMemo(
+    () => (autoStart ? questions : questions.slice(0, count)),
+    [autoStart, questions, count]
+  );
   const secondsPerQuestion = difficulty === "Básico" ? 60 : difficulty === "Examen" ? 45 : 30;
   const totalSeconds = examQuestions.length * secondsPerQuestion;
 
-  useEffect(() => {
-    if (phase === "exam" && timerRunning && timeLeft > 0) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft((t) => (t > 0 ? t - 1 : t));
-      }, 1000);
-    }
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, [phase, timerRunning, timeLeft]);
+  const finishExam = useCallback(() => {
+    setTimerRunning(false);
+    setPhase((p) => (p === "exam" ? "results" : p));
+  }, []);
 
+  // Temporizador
   useEffect(() => {
-    if (timeLeft === 0 && phase === "exam") {
+    if (phase !== "exam" || !timerRunning) return;
+    const id = setInterval(() => {
+      setTimeLeft((t) => (t > 0 ? t - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase, timerRunning]);
+
+  // Finaliza automáticamente al agotarse el tiempo
+  useEffect(() => {
+    if (phase === "exam" && timerRunning && timeLeft <= 0) {
       finishExam();
     }
-  }, [timeLeft, phase]);
+  }, [phase, timerRunning, timeLeft, finishExam]);
+
+  const result = useMemo(
+    () => computeResults(examQuestions, answers, penalty),
+    [examQuestions, answers, penalty]
+  );
+
+  // Notifica el resultado una sola vez al terminar
+  useEffect(() => {
+    if (phase === "results" && !reportedRef.current) {
+      reportedRef.current = true;
+      onFinish({
+        score: result.rawScore,
+        total: result.total,
+        percentage: result.percentage,
+        grade: result.grade,
+        answers: result.details.map(({ correct, userAnswer, correctAnswer }) => ({
+          correct,
+          userAnswer,
+          correctAnswer,
+        })),
+      });
+    }
+  }, [phase, result, onFinish]);
 
   const startExam = () => {
+    reportedRef.current = false;
+    setCurrent(0);
     setAnswers(Array(examQuestions.length).fill(null));
-    setStartedAt(Date.now());
     setTimeLeft(totalSeconds);
     setTimerRunning(true);
     setPhase("exam");
-  };
-
-  const finishExam = () => {
-    setTimerRunning(false);
-    setPhase("results");
   };
 
   const skipTimer = () => {
@@ -85,25 +132,47 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
     setTimeLeft(0);
   };
 
-  const handleAnswer = (idx: number, ans: number) => {
-    setAnswers((prev) => {
-      const next = [...prev];
-      next[idx] = ans;
-      return next;
-    });
-    if (current < examQuestions.length - 1) {
-      setCurrent(current + 1);
-    }
-  };
+  const handleAnswer = useCallback(
+    (idx: number, ans: number) => {
+      setAnswers((prev) => {
+        if (prev[idx] !== null && prev[idx] !== undefined) return prev;
+        const next = [...prev];
+        next[idx] = ans;
+        return next;
+      });
+      if (current < examQuestions.length - 1) {
+        setCurrent(current + 1);
+      }
+    },
+    [current, examQuestions.length]
+  );
+
+  // Atajos de teclado: 1-4 para seleccionar la respuesta en el examen.
+  useEffect(() => {
+    if (phase !== "exam") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!["1", "2", "3", "4"].includes(e.key)) return;
+      const question = examQuestions[current];
+      if (!question) return;
+      const optionIdx = Number(e.key) - 1;
+      if (optionIdx >= question.options.length) return;
+      if (answers[current] !== null && answers[current] !== undefined) return;
+      e.preventDefault();
+      handleAnswer(current, optionIdx);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phase, current, answers, examQuestions, handleAnswer]);
 
   const q = examQuestions[current];
-  const progress = ((current + 1) / examQuestions.length) * 100;
+  const progress = examQuestions.length ? ((current + 1) / examQuestions.length) * 100 : 0;
   const mins = Math.floor(timeLeft / 60);
   const secs = timeLeft % 60;
 
   if (phase === "setup") {
     return (
-      <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl variant='border-glow'">
+      <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl">
         <CardHeader>
           <div className="flex items-center gap-2 mb-3">
             <Film className="h-5 w-5 text-primary" />
@@ -187,6 +256,7 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
   }
 
   if (phase === "exam") {
+    if (!q) return null;
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between px-2">
@@ -205,11 +275,12 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
           </div>
         </div>
         <Progress value={progress} className="h-2.5" />
-        <div className="text-xs text-muted-foreground text-right">
-          Pregunta {current + 1} de {examQuestions.length}
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>Pregunta {current + 1} de {examQuestions.length}</span>
+          <span className="hidden sm:inline">Atajos: pulsa 1-4 para responder</span>
         </div>
 
-        <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl min-h-[420px] variant='border-glow'">
+        <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl min-h-[420px]">
           <CardHeader>
             <CardTitle className="text-lg font-bold">{q.question}</CardTitle>
           </CardHeader>
@@ -218,10 +289,10 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
               <button
                 key={i}
                 onClick={() => handleAnswer(current, i)}
-                disabled={answers[current] !== null}
+                disabled={answers[current] !== null && answers[current] !== undefined}
                 className={cn(
-                  "w-full text-left p-4 rounded-xl border text-sm font-medium transition-all",
-                  answers[current] !== null
+                  "w-full text-left p-4 rounded-xl border text-sm font-medium transition-all flex items-start gap-3",
+                  answers[current] !== null && answers[current] !== undefined
                     ? answers[current] === i
                       ? answers[current] === q.correctAnswer
                         ? "bg-green-50 border-green-200 text-green-900"
@@ -230,10 +301,13 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
                     : "bg-background border-input hover:bg-muted",
                 )}
               >
-                <span className="font-mono font-bold mr-3 w-6 text-muted-foreground">
+                <span className="font-mono font-bold w-6 text-muted-foreground">
                   {String.fromCharCode(65 + i)}
                 </span>
-                {opt}
+                <span className="flex-1">{opt}</span>
+                <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                  {i + 1}
+                </kbd>
               </button>
             ))}
           </CardContent>
@@ -254,25 +328,10 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
   }
 
   // Results
-  let correct = 0;
-  let wrong = 0;
-  const details = examQuestions.map((q, i) => {
-    const user = answers[i];
-    const isCorrect = user === q.correctAnswer;
-    if (isCorrect) correct++;
-    else if (user !== null) wrong++;
-    return { correct: isCorrect, userAnswer: user, correctAnswer: q.correctAnswer, q };
-  });
-  const rawScore = penalty ? Math.max(0, correct - Math.floor(wrong / 3)) : correct;
-  const percentage = Math.round((rawScore / examQuestions.length) * 100);
-  const grade = Math.round((rawScore / examQuestions.length) * 10) / 10;
-
-  useEffect(() => {
-    onFinish({ score: rawScore, total: examQuestions.length, percentage, grade, answers: details });
-  }, []);
+  const { correct, wrong, percentage, grade, details } = result;
 
   return (
-    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl animate-scale-in variant='border-glow'">
+    <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl animate-scale-in">
       <CardHeader className="pb-4">
         <div className="flex items-center gap-3">
           {grade >= 7 ? (
@@ -288,15 +347,17 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-4">
-          {[ { label: "Nota", value: grade.toFixed(1) + "/10", color: "text-primary" },
+          {[
+            { label: "Nota", value: grade.toFixed(1) + "/10", color: "text-primary" },
             { label: "Aciertos", value: correct, color: "text-green-600" },
             { label: "Fallos", value: wrong, color: "text-red-600" },
-            { label: "Porcentaje", value: percentage + "%", color: "text-amber-600" } ].map((stat, i) => (
+            { label: "Porcentaje", value: percentage + "%", color: "text-amber-600" },
+          ].map((stat, i) => (
             <div key={i} className="rounded-2xl p-5 bg-secondary/40 border border-border/50 text-center">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
                 {stat.label}
               </p>
-              <p className="text-3xl font-bold {stat.color}">{stat.value}</p>
+              <p className={cn("text-3xl font-bold", stat.color)}>{stat.value}</p>
             </div>
           ))}
         </div>
@@ -305,7 +366,7 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
           {details.map((d, i) => (
             <div key={i} className="flex items-center justify-between p-4 rounded-xl border border-border/50 bg-secondary/40">
               <div className="flex items-center gap-3">
-                <span className="font-mono text-xs font-bold">{String.fromCharCode(65 + i)}</span>
+                <span className="font-mono text-xs font-bold">{i + 1}</span>
                 <p className="text-sm line-clamp-1">{d.q.question}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -324,7 +385,7 @@ export function ExamMode({ questions, subject, onFinish, onToast }: ExamModeProp
         </div>
       </CardContent>
       <CardFooter>
-        <Button onClick={() => setPhase("setup")} className="w-full py-3 text-lg">
+        <Button onClick={() => { setCurrent(0); setPhase("setup"); }} className="w-full py-3 text-lg">
           <FileText className="h-4 w-4 mr-2" /> Nuevo examen
         </Button>
       </CardFooter>

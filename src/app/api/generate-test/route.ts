@@ -2,7 +2,15 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { GenerateTestSchema, corsHeaders, errorResponse, isOriginAllowed, rateLimit, getClientIP } from "@/lib/security";
+import {
+  GenerateTestSchema,
+  corsHeaders,
+  errorResponse,
+  exceedsMaxFileSize,
+  isQuotaError,
+  rateLimit,
+  getClientIP,
+} from "@/lib/security";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -34,7 +42,11 @@ export async function POST(req: Request) {
     // Rate limiting
     const limit = rateLimit(ip);
     if (!limit.allowed) {
-      return errorResponse("Demasiadas peticiones. Intenta de nuevo en un minuto.", 429);
+      return errorResponse(
+        "La IA gratuita está recibiendo muchas peticiones ahora mismo. Espera unos segundos y pulsa Reintentar.",
+        429,
+        origin
+      );
     }
 
     const body = await req.json();
@@ -44,19 +56,26 @@ export async function POST(req: Request) {
       const issues = validation.error.issues
         .map((i) => `${i.path.join(".")}: ${i.message}`)
         .join(", ");
-      return errorResponse(`Datos inválidos: ${issues}`, 400);
+      return errorResponse(`Datos inválidos: ${issues}`, 400, origin);
     }
 
     const { notes, subject, count, difficulty, penalty, file } = validation.data;
 
     if (!subject) {
-      return errorResponse("Falta la asignatura", 400);
+      return errorResponse("Falta la asignatura", 400, origin);
     }
     if (!notes && !file) {
-      return errorResponse("Faltan apuntes o archivo (PDF/imagen)", 400);
+      return errorResponse("Faltan apuntes o archivo (PDF/imagen)", 400, origin);
+    }
+    if (file && exceedsMaxFileSize(file.data)) {
+      return errorResponse(
+        "El archivo supera el límite de 8 MB. Prueba con un archivo más pequeño.",
+        413,
+        origin
+      );
     }
     if (!process.env.GEMINI_API_KEY) {
-      return errorResponse("Falta la clave de API de Gemini", 500);
+      return errorResponse("Falta la clave de API de Gemini", 500, origin);
     }
 
     const [minQ, maxQ] = (() => {
@@ -113,19 +132,51 @@ Instrucciones de generación:
 
     parts.push({ text: prompt });
 
-    const result = await model.generateContent(parts);
-    const text = result.response.text();
+    let text: string;
+    try {
+      const result = await model.generateContent(parts);
+      text = result.response.text();
+    } catch (aiErr) {
+      if (isQuotaError(aiErr)) {
+        return errorResponse(
+          "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar.",
+          429,
+          origin
+        );
+      }
+      throw aiErr;
+    }
 
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     const jsonText = jsonMatch ? jsonMatch[0] : text;
-    const questions = JSON.parse(jsonText);
+    let questions: unknown;
+    try {
+      questions = JSON.parse(jsonText);
+    } catch {
+      return errorResponse(
+        "La IA devolvió una respuesta inesperada. Pulsa Reintentar para volver a intentarlo.",
+        502,
+        origin
+      );
+    }
 
     return NextResponse.json(
-      { questions, count: questions.length },
+      { questions, count: Array.isArray(questions) ? questions.length : 0 },
       { headers: corsHeaders(origin) }
     );
   } catch (err) {
     console.error(err);
-    return errorResponse("Error generando el test con la IA", 500);
+    if (isQuotaError(err)) {
+      return errorResponse(
+        "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar.",
+        429,
+        req.headers.get("origin")
+      );
+    }
+    return errorResponse(
+      "No se pudo generar el test. Inténtalo de nuevo en unos segundos.",
+      500,
+      req.headers.get("origin")
+    );
   }
 }

@@ -208,16 +208,16 @@ export default function DashboardPage() {
     <div className="space-y-6 pt-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Panel de estudio</h1>
-          <p className="text-muted-foreground">Tu progreso por asignatura y notas recientes.</p>
+          <h1 className="text-3xl font-bold tracking-tight font-heading">Panel de estudio</h1>
+          <p className="text-muted-foreground font-body">Tu progreso por asignatura y notas recientes.</p>
         </div>
-        <Button onClick={handleRefresh} disabled={refreshing} className="hidden sm:inline-flex">
+        <Button onClick={handleRefresh} disabled={refreshing} className="hidden sm:inline-flex font-body">
           <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "animate-spin")} /> Actualizar
         </Button>
       </div>
 
       {error && (
-        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2">
+        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2 font-body">
           <AlertCircle className="h-4 w-4" />
           {error}
         </div>

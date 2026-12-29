@@ -123,8 +123,8 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               )}
               {kind === "text" ? "Texto" : kind === "pdf" ? "PDF" : "Imagen"}
             </div>
-            <CardTitle className="text-xl font-bold">Entrada multimodal</CardTitle>
-            <CardDescription>
+            <CardTitle className="text-xl font-bold font-heading">Entrada multimodal</CardTitle>
+            <CardDescription className="font-body">
               Pega texto, sube una foto de apuntes/pizarra o un PDF. Se envía directamente a Gemini.
             </CardDescription>
           </div>
@@ -147,13 +147,13 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Pega aquí el tema, apuntes de clase o transcripción…"
-              className="min-h-[220px] resize-y rounded-xl"
+              className="min-h-[220px] resize-y rounded-xl font-body"
               spellCheck={false}
             />
           </div>
           <div className="md:col-span-5 lg:col-span-4 space-y-3">
             <div className="space-y-2">
-              <Label htmlFor="subject" className="block">
+              <Label htmlFor="subject" className="block font-body">
                 Asignatura
               </Label>
               <Input
@@ -161,7 +161,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Ej: Historia, Matemáticas…"
-                className="rounded-xl"
+                className="rounded-xl font-body"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -263,7 +263,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
           type="button"
           onClick={handleGenerate}
           disabled={generating || (!notes.trim() && !file)}
-          className="w-full lg:w-auto py-3 text-lg variant-glow"
+          className="w-full lg:w-auto py-3 text-lg variant-glow font-body"
         >
           {generating ? (
             <>

@@ -167,12 +167,12 @@ export default function ReviewFailuresPage() {
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Mini-test de fallos</h1>
-            <p className="text-muted-foreground">
+            <h1 className="text-3xl font-bold tracking-tight font-heading">Mini-test de fallos</h1>
+            <p className="text-muted-foreground font-body">
               Practica seguidas las {miniQuestions.length} preguntas que fallaste, en formato examen.
             </p>
           </div>
-          <Button variant="outline" onClick={exitMiniTest}>
+          <Button variant="outline" onClick={exitMiniTest} className="font-body">
             <ArrowLeft className="mr-2 h-4 w-4" /> Volver al repaso
           </Button>
         </div>
@@ -192,12 +192,12 @@ export default function ReviewFailuresPage() {
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Repaso de fallos</h1>
-            <p className="text-muted-foreground">No tienes preguntas pendientes de repaso. ¡Bien hecho!</p>
+            <h1 className="text-3xl font-bold tracking-tight font-heading">Repaso de fallos</h1>
+            <p className="text-muted-foreground font-body">No tienes preguntas pendientes de repaso. ¡Bien hecho!</p>
           </div>
           <Link
             href="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium font-body text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
           >
             Generar un nuevo test
           </Link>
@@ -216,17 +216,17 @@ export default function ReviewFailuresPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={startMiniTest} className="variant-glow">
+          <Button onClick={startMiniTest} className="variant-glow font-body">
             <Play className="mr-2 h-4 w-4" /> Hacer mini-test con mis fallos
           </Button>
-          <Button variant="outline" onClick={nextQuestion}>
+          <Button variant="outline" onClick={nextQuestion} className="font-body">
             <RotateCcw className="mr-2 h-4 w-4" /> Otro repaso
           </Button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+        <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive font-body">
           {error}
         </div>
       )}
@@ -248,8 +248,8 @@ export default function ReviewFailuresPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CardTitle className="text-base">{item.subject}</CardTitle>
-                  <Badge variant="outline" className="text-xs">
+                  <CardTitle className="text-base font-heading">{item.subject}</CardTitle>
+                  <Badge variant="outline" className="text-xs font-body">
                     {item.reviewed ? "Dominada" : "Fallada"}
                   </Badge>
                 </div>
@@ -281,7 +281,7 @@ export default function ReviewFailuresPage() {
                   </Button>
                 </div>
               </div>
-              <CardDescription className="mt-2 text-sm">{item.question}</CardDescription>
+              <CardDescription className="mt-2 text-sm font-body">{item.question}</CardDescription>
             </CardHeader>
           </Card>
         ))}
@@ -289,10 +289,10 @@ export default function ReviewFailuresPage() {
 
       <Card className="rounded-xl border border-card bg-card p-6 shadow-sm">
         <CardHeader>
-          <CardTitle>Pregunta actual</CardTitle>
+          <CardTitle className="font-heading">Pregunta actual</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">{q.question}</p>
+          <p className="text-sm text-muted-foreground font-body">{q.question}</p>
           <div className="space-y-2">
             {q.options.map((opt, i) => (
               <button
@@ -302,7 +302,7 @@ export default function ReviewFailuresPage() {
                   setShowAnswer(true);
                 }}
                 disabled={showAnswer}
-                className={`w-full text-left p-3 rounded-md border text-sm transition-colors ${
+                className={`w-full text-left p-3 rounded-md border text-sm font-body transition-colors ${
                   showAnswer
                     ? i === q.correct_answer
                       ? "bg-green-50 border-green-200 text-green-900"
@@ -318,20 +318,20 @@ export default function ReviewFailuresPage() {
           </div>
           {showAnswer && q.explanation && (
             <div className="p-3 rounded-md bg-blue-50 border border-blue-100">
-              <p className="text-sm text-blue-900">{q.explanation}</p>
+              <p className="text-sm text-blue-900 font-body">{q.explanation}</p>
             </div>
           )}
           {showAnswer && !isCorrect && (
             <Button
               onClick={() => markMastered(q.id)}
-              className="mt-3 w-auto"
+              className="mt-3 w-auto font-body"
             >
               <Check className="mr-2 h-4 w-4" /> Ya dominada, no repetir
             </Button>
           )}
         </CardContent>
         <CardFooter className="pt-4">
-          <Button onClick={nextQuestion} className="w-full">
+          <Button onClick={nextQuestion} className="w-full font-body">
             Siguiente pregunta fallada
           </Button>
         </CardFooter>

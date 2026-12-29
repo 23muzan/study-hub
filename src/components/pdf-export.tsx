@@ -35,7 +35,6 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
   }, []);
 
   const handlePrint = () => {
-    // Hoja de examen limpia en una ventana aparte (sin menús ni botones de la app).
     const printWindow = window.open("", "_blank", "width=900,height=1000");
     if (!printWindow) {
       onToast?.(
@@ -67,7 +66,6 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
       "info"
     );
 
-    // Da tiempo a que la ventana pinte la hoja antes de abrir el diálogo.
     setTimeout(() => {
       try {
         printWindow.focus();
@@ -83,34 +81,36 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
       <CardHeader className="pb-4">
         <div className="flex items-center gap-2">
           <Download className="h-5 w-5 text-primary" />
-          <CardTitle className="text-xl font-bold">Exportar a PDF / Imprimir</CardTitle>
+          <CardTitle className="text-xl font-bold font-heading">Exportar a PDF / Imprimir</CardTitle>
         </div>
-        <CardDescription>
+        <CardDescription className="font-body">
           Genera una hoja de examen limpia con las preguntas y el solucionario.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="rounded-xl border border-border/50 bg-secondary/40 p-4">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 font-body">
             Vista previa de la hoja de examen
           </p>
           <div className="grid gap-3">
             <div className="flex items-center justify-between p-3 rounded border border-border/30 bg-background/50">
-              <span className="text-sm font-medium text-foreground">{title}</span>
-              <span className="text-xs text-muted-foreground">{subject}</span>
+              <span className="text-sm font-medium font-body">{title}</span>
+              <span className="text-xs text-muted-foreground font-body">{subject}</span>
             </div>
             {questions.slice(0, 3).map((q, i) => (
               <div key={i} className="p-3 rounded border border-border/30 bg-background/50">
-                <p className="text-xs font-semibold text-foreground mb-1">{i + 1}. {q.question}</p>
+                <p className="text-xs font-semibold text-foreground mb-1 font-body">
+                  {i + 1}. {q.question}
+                </p>
                 {q.options.map((opt, j) => (
-                  <div key={j} className="text-[10px] text-muted-foreground pl-3">
+                  <div key={j} className="text-[10px] text-muted-foreground pl-3 font-body">
                     {String.fromCharCode(65 + j)}. {opt}
                   </div>
                 ))}
               </div>
             ))}
             {questions.length > 3 && (
-              <p className="text-xs text-muted-foreground text-center italic">
+              <p className="text-xs text-muted-foreground text-center italic font-body">
                 Y {questions.length - 3} preguntas más…
               </p>
             )}
@@ -118,8 +118,8 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
         </div>
         {results && (
           <div className="flex items-center justify-between p-3 rounded border border-border/30 bg-background/50">
-            <span className="text-sm font-medium text-muted-foreground">Nota final</span>
-            <span className="text-sm font-bold text-primary">{results.grade.toFixed(1)}/10</span>
+            <span className="text-sm font-medium text-muted-foreground font-body">Nota final</span>
+            <span className="text-sm font-bold font-heading text-primary">{results.grade.toFixed(1)}/10</span>
           </div>
         )}
       </CardContent>
@@ -128,7 +128,7 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
           type="button"
           onClick={handlePrint}
           disabled={printed || questions.length === 0}
-          className="flex-1 py-3 text-lg variant-glow"
+          className="flex-1 py-3 text-lg variant-glow font-body"
         >
           {printed ? (
             <>

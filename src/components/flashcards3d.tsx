@@ -29,7 +29,6 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
   const [rotateY, setRotateY] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Índice seguro por si cambia el número de tarjetas mientras el componente sigue montado.
   const safeIndex = cards.length ? Math.min(index, cards.length - 1) : 0;
   const card = cards[safeIndex];
   const masteryPercent = cards.length ? Math.round((mastered.size / cards.length) * 100) : 0;
@@ -84,7 +83,6 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
     setDragStart(null);
   };
 
-  // Atajos de teclado: Espacio para voltear, flechas ← → para navegar.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -96,7 +94,6 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
       }
 
       if (e.code === "Space" || e.key === " ") {
-        // Si el foco está en un botón o enlace, deja que el navegador lo active.
         if (target && target.closest("button, a")) return;
         e.preventDefault();
         setFlipped((f) => !f);
@@ -125,8 +122,10 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
               <ShieldCheck className="h-8 w-8" />
             </div>
           </div>
-          <CardTitle className="text-xl font-bold">Flashcards 3D</CardTitle>
-          <CardDescription>Genera un examen para desbloquear las tarjetas de repaso.</CardDescription>
+          <CardTitle className="text-xl font-bold font-heading">Flashcards 3D</CardTitle>
+          <CardDescription className="font-body">
+            Genera un examen para desbloquear las tarjetas de repaso.
+          </CardDescription>
         </CardContent>
       </Card>
     );
@@ -137,11 +136,11 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
       <div className="flex items-center justify-between px-2">
         <div className="flex items-center gap-2">
           <Flame className="h-5 w-5 text-amber-500" />
-          <span className="font-bold text-lg text-foreground">Racha: {streak}</span>
+          <span className="font-bold text-lg text-foreground font-body">Racha: {streak}</span>
         </div>
         <div className="flex items-center gap-2">
           <Target className="h-5 w-5 text-muted-foreground" />
-          <span className="text-sm font-medium text-muted-foreground">{masteryPercent}% dominio</span>
+          <span className="text-sm font-medium text-muted-foreground font-body">{masteryPercent}% dominio</span>
         </div>
       </div>
       <Progress value={masteryPercent} className="h-2.5" />
@@ -183,17 +182,17 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
             >
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <Badge variant="outline" className="text-xs font-bold">Delante</Badge>
-                  <Badge variant="secondary" className="text-xs font-bold">{safeIndex + 1}/{cards.length}</Badge>
+                  <Badge variant="outline" className="text-xs font-bold font-body">Delante</Badge>
+                  <Badge variant="secondary" className="text-xs font-bold font-body">{safeIndex + 1}/{cards.length}</Badge>
                 </div>
-                <CardTitle className="text-lg font-bold leading-tight">{card.front}</CardTitle>
+                <CardTitle className="text-lg font-bold font-heading leading-tight">{card.front}</CardTitle>
               </CardHeader>
-              <CardContent className="flex-1 text-muted-foreground text-sm leading-relaxed">
+              <CardContent className="flex-1 text-muted-foreground text-sm leading-relaxed font-body">
                 Toca, haz clic o pulsa <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-mono">Espacio</kbd> para voltear y ver la respuesta.
               </CardContent>
               <CardFooter className="pt-3">
                 <div className="flex items-center justify-between w-full">
-                  <span className="text-xs text-muted-foreground">Desliza o usa ← → para navegar</span>
+                  <span className="text-xs text-muted-foreground font-body">Desliza o usa ← → para navegar</span>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -217,10 +216,10 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
             >
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <Badge variant="success" className="text-xs font-bold">Respuesta</Badge>
-                  <Badge variant="secondary" className="text-xs font-bold">{safeIndex + 1}/{cards.length}</Badge>
+                  <Badge variant="success" className="text-xs font-bold font-body">Respuesta</Badge>
+                  <Badge variant="secondary" className="text-xs font-bold font-body">{safeIndex + 1}/{cards.length}</Badge>
                 </div>
-                <CardTitle className="text-lg font-bold leading-tight text-green-700 dark:text-green-400">{card.back}</CardTitle>
+                <CardTitle className="text-lg font-bold font-heading leading-tight text-green-700 dark:text-green-400">{card.back}</CardTitle>
               </CardHeader>
               <CardContent className="flex-1 space-y-3">
                 <div className="flex items-center justify-between">
@@ -234,7 +233,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
                       });
                       onToast?.("Dominada", card.front, "success");
                     }}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-50 border border-green-200 text-green-700 text-xs font-bold hover:bg-green-100 transition-colors dark:bg-green-900/20 dark:border-green-800/50 dark:text-green-400"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-50 border border-green-200 text-green-700 text-xs font-bold font-body hover:bg-green-100 transition-colors dark:bg-green-900/20 dark:border-green-800/50 dark:text-green-400"
                   >
                     <Check className="h-3 w-3" /> Dominada
                   </button>
@@ -248,13 +247,13 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
                       });
                       onToast?.("Para repasar", card.front, "info");
                     }}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold hover:bg-amber-100 transition-colors dark:bg-amber-900/20 dark:border-amber-800/50 dark:text-amber-400"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold font-body hover:bg-amber-100 transition-colors dark:bg-amber-900/20 dark:border-amber-800/50 dark:text-amber-400"
                   >
                     Repasar
                   </button>
                 </div>
                 {card.subject && (
-                  <p className="text-xs text-muted-foreground border-t pt-3">{card.subject || subject}</p>
+                  <p className="text-xs text-muted-foreground border-t pt-3 font-body">{card.subject || subject}</p>
                 )}
               </CardContent>
               <CardFooter className="pt-3">
@@ -272,7 +271,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
           variant="outline"
           onClick={prev}
           disabled={safeIndex === 0}
-          className="w-10 h-10"
+          className="w-10 h-10 font-body"
           aria-label="Tarjeta anterior"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -296,7 +295,7 @@ export function Flashcards3D({ cards, subject, onToast }: Flashcards3DProps) {
           variant="outline"
           onClick={next}
           disabled={safeIndex === cards.length - 1}
-          className="w-10 h-10"
+          className="w-10 h-10 font-body"
           aria-label="Tarjeta siguiente"
         >
           <ChevronRight className="h-4 w-4" />

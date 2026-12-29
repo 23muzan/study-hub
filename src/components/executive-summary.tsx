@@ -35,32 +35,36 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" />
-            <CardTitle className="text-xl font-bold">Resumen ejecutivo</CardTitle>
+            <CardTitle className="text-xl font-bold font-heading">Resumen ejecutivo</CardTitle>
           </div>
-          <Badge variant={summary ? "success" : "outline"} className="text-xs font-bold">
-            {summary ? "Listo" : "Vacio"}
+          <Badge variant={summary ? "success" : "outline"} className="text-xs font-bold font-body">
+            {summary ? "Listo" : "Vacío"}
           </Badge>
         </div>
-        <CardDescription>Puntos clave del tema estructurados para repasar rapido.</CardDescription>
+        <CardDescription className="font-body">
+          Puntos clave del tema estructurados para repasar rápido.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {!summary && (
-          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground animate-enter">
+          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground animate-enter font-body">
             <Sparkles className="h-8 w-8 mb-3 text-primary opacity-40" />
-            <p>Genera un resumen con IA para ver los puntos clave aqui.</p>
+            <p>Genera un resumen con IA para ver los puntos clave aquí.</p>
           </div>
         )}
         {summary && (
           <div className="space-y-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Puntos clave</span>
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
+                Puntos clave
+              </span>
               <Button variant="ghost" size="icon" onClick={() => setExpanded(!expanded)}>
                 {expanded ? <CheckCircle className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
               </Button>
             </div>
             <div
               className={cn(
-                "prose prose-sm max-w-none text-muted-foreground leading-relaxed",
+                "prose prose-sm max-w-none text-muted-foreground leading-relaxed font-body",
                 expanded ? "max-h-none opacity-100" : "max-h-32 overflow-hidden opacity-90 transition-all duration-300",
               )}
             >
@@ -72,7 +76,7 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
               ))}
             </div>
             {!expanded && (
-              <button onClick={() => setExpanded(true)} className="text-xs text-primary underline underline-offset-4 hover:text-primary/80 transition-colors">
+              <button onClick={() => setExpanded(true)} className="text-xs text-primary underline underline-offset-4 hover:text-primary/80 transition-colors font-body">
                 Ver todo
               </button>
             )}
@@ -80,10 +84,10 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
         )}
         {summary && questions && questions.length > 0 && (
           <div className="rounded-xl border border-border/50 bg-secondary/40 p-4">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 font-body">
               Relacionado con el examen generado
             </p>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground font-body">
               Este resumen complementa las {questions.length} preguntas del test. Repasa los puntos clave antes de hacer el examen.
             </p>
           </div>
@@ -94,7 +98,7 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
           <Button
             onClick={generate}
             disabled={generating}
-            className="w-full py-3 text-lg variant-glow"
+            className="w-full py-3 text-lg variant-glow font-body"
           >
             {generating ? (
               <>
@@ -109,7 +113,7 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
             )}
           </Button>
         ) : (
-          <Button variant="outline" onClick={() => window.print()} className="w-full py-3 text-lg">
+          <Button variant="outline" onClick={() => window.print()} className="w-full py-3 text-lg font-body">
             <Printer className="h-4 w-4 mr-2" /> Imprimir resumen
           </Button>
         )}

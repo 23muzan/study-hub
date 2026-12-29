@@ -66,7 +66,6 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
     }
   }, []);
 
-  // Si ya hay sesión activa, no tiene sentido quedarse en login/registro.
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }: { data: { session: unknown } }) => {
@@ -122,13 +121,11 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
       });
       if (err) throw err;
 
-      // Con mailer_autoconfirm activo, Supabase devuelve sesión directamente.
       if (data.session) {
         goAfterAuth();
         return;
       }
 
-      // Fallback por si el proyecto exigiera confirmación en el futuro.
       switchMode("login");
       setInfo("Cuenta creada. Ya puedes iniciar sesión.");
     } catch (err: unknown) {
@@ -173,18 +170,17 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="text-center space-y-4">
           <div>
-            <CardTitle className="text-2xl flex items-center justify-center gap-2">
+            <CardTitle className="text-2xl flex items-center justify-center gap-2 font-heading">
               {isLogin ? <LogIn className="h-6 w-6" /> : <UserPlus className="h-6 w-6" />}
               {isLogin ? "Iniciar sesión" : "Crear cuenta"}
             </CardTitle>
-            <CardDescription className="mt-2">
+            <CardDescription className="mt-2 font-body">
               {isLogin
                 ? "Accede para guardar tus tests y repasar tus fallos."
                 : "Regístrate y empieza a estudiar al instante."}
             </CardDescription>
           </div>
 
-          {/* Pestañas para alternar entre Iniciar sesión y Crear cuenta */}
           <div
             role="tablist"
             aria-label="Alternar entre iniciar sesión y crear cuenta"
@@ -196,7 +192,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
               aria-selected={isLogin}
               onClick={() => switchMode("login")}
               className={cn(
-                "rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                "rounded-lg px-3 py-2 text-sm font-medium font-body transition-all",
                 isLogin
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary/40"
@@ -210,7 +206,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
               aria-selected={!isLogin}
               onClick={() => switchMode("register")}
               className={cn(
-                "rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                "rounded-lg px-3 py-2 text-sm font-medium font-body transition-all",
                 !isLogin
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary/40"
@@ -223,17 +219,17 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
 
         <CardContent className="space-y-4">
           {notConfigured && (
-            <div className="rounded-lg p-3 bg-warning/10 border border-warning/20 text-sm text-warning">
+            <div className="rounded-lg p-3 bg-warning/10 border border-warning/20 text-sm text-warning font-body">
               Supabase no está configurado. Añade NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en las variables de entorno.
             </div>
           )}
           {error && !notConfigured && (
-            <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+            <div className="rounded-lg p-3 bg-destructive/10 border border-destructive/20 text-sm text-destructive font-body">
               {error}
             </div>
           )}
           {info && !notConfigured && (
-            <div className="rounded-lg p-3 bg-primary/10 border border-primary/20 text-sm text-foreground">
+            <div className="rounded-lg p-3 bg-primary/10 border border-primary/20 text-sm text-foreground font-body">
               {info}
             </div>
           )}
@@ -242,7 +238,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
             <form onSubmit={handleSubmit} className="space-y-4">
               {!isLogin && (
                 <div className="space-y-2">
-                  <Label htmlFor="fullName">Nombre completo</Label>
+                  <Label htmlFor="fullName" className="font-body">Nombre completo</Label>
                   <Input
                     id="fullName"
                     type="text"
@@ -251,11 +247,12 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                     onChange={(e) => setFullName(e.target.value)}
                     disabled={loading}
                     autoComplete="name"
+                    className="font-body"
                   />
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="email">Correo electrónico</Label>
+                <Label htmlFor="email" className="font-body">Correo electrónico</Label>
                 <Input
                   id="email"
                   type="email"
@@ -265,10 +262,11 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
                   autoComplete="email"
+                  className="font-body"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">Contraseña</Label>
+                <Label htmlFor="password" className="font-body">Contraseña</Label>
                 <Input
                   id="password"
                   type="password"
@@ -279,9 +277,10 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={loading}
                   autoComplete={isLogin ? "current-password" : "new-password"}
+                  className="font-body"
                 />
               </div>
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="w-full font-body" disabled={loading}>
                 {loading ? (
                   <>
                     <ArrowRight className="h-4 w-4 animate-spin mr-2" />
@@ -302,30 +301,30 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">O continúa con</span>
+                <span className="bg-card px-2 text-muted-foreground font-body">O continúa con</span>
               </div>
             </div>
           )}
 
           {!notConfigured && (
-            <Button variant="outline" className="w-full" onClick={handleGoogle} disabled={loading}>
+            <Button variant="outline" className="w-full font-body" onClick={handleGoogle} disabled={loading}>
               <Send className="mr-2 h-4 w-4" /> Google
             </Button>
           )}
         </CardContent>
 
         <CardFooter className="flex flex-col gap-2 text-center">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground font-body">
             {isLogin ? "¿No tienes cuenta?" : "¿Ya tienes cuenta?"}{" "}
             <button
               type="button"
               onClick={() => switchMode(isLogin ? "register" : "login")}
-              className="text-primary hover:underline font-medium"
+              className="text-primary hover:underline font-medium font-body"
             >
               {isLogin ? "Regístrate" : "Inicia sesión"}
             </button>
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground font-body">
             Acceso con email/contraseña o Google mediante Supabase Auth.
           </p>
         </CardFooter>

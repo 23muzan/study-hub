@@ -20,16 +20,16 @@ interface StatCardProps {
 
 function StatCard({ title, value, delta, Icon }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+    <div className="rounded-xl border border-card bg-card p-4 shadow-sm transition-all hover:shadow-md">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <Icon className="h-5 w-5 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">{title}</p>
+          <p className="text-sm text-muted-foreground font-body">{title}</p>
         </div>
-        <p className="text-xl font-semibold">{value}</p>
+        <p className="text-xl font-bold font-heading">{value}</p>
       </div>
       {delta && (
-        <p className="text-xs text-muted-foreground">{delta}</p>
+        <p className="text-xs text-muted-foreground font-body">{delta}</p>
       )}
     </div>
   );
@@ -76,58 +76,60 @@ export function DashboardPanel({ stats, recentTests }: DashboardPanelProps) {
         {stats.map((s) => {
           const correctPercent = Math.max(0, s.average);
           return (
-            <div key={s.name} className="rounded-xl border border-border bg-card p-4 shadow-sm">
+            <div key={s.name} className="rounded-xl border border-card bg-card p-4 shadow-sm transition-all hover:shadow-md">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-semibold">{s.name}</h3>
-                <Badge variant="secondary">{s.tests} test{s.tests !== 1 ? "s" : ""}</Badge>
+                <h3 className="font-semibold font-body">{s.name}</h3>
+                <Badge variant="secondary" className="font-body">
+                  {s.tests} test{s.tests !== 1 ? "s" : ""}
+                </Badge>
               </div>
               <div className="mb-2">
                 <div className="flex justify-between text-xs mb-1">
-                  <span className="text-muted-foreground">Nota media</span>
-                  <span className="font-semibold">{s.average}%</span>
+                  <span className="text-muted-foreground font-body">Nota media</span>
+                  <span className="font-semibold font-heading">{s.average}%</span>
                 </div>
                 <Progress value={correctPercent} />
               </div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-body">
                 <span>{s.failed} preguntas falladas</span>
-                <span>{Math.max(0, 100 - correctPercent)}% de mejora</span>
+                <span className="font-heading">{Math.max(0, 100 - correctPercent)}% de mejora</span>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <div className="rounded-xl border border-card bg-card p-4 shadow-sm transition-all hover:shadow-md">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold flex items-center gap-2">
+          <h3 className="font-semibold flex items-center gap-2 font-heading">
             <Clock className="h-4 w-4" />
             Tests recientes
           </h3>
-          <Link href="/dashboard" className="text-xs text-primary hover:underline">
+          <Link href="/dashboard" className="text-xs text-primary hover:underline font-body">
             Ver todos
           </Link>
         </div>
         <div className="space-y-3">
           {recentTests.length > 0 ? (
             recentTests.map((t) => (
-              <div key={t.title} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-medium">
+              <div key={t.title} className="flex items-center justify-between py-2 border-b border-border/50 last:border-0">
+                <div className="flex items-center gap-3 flex-1">
+                  <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-medium font-body">
                     {t.date.slice(-2)}
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{t.title}</p>
-                    <p className="text-xs text-muted-foreground">{t.subject}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate font-body">{t.title}</p>
+                    <p className="text-xs text-muted-foreground truncate font-body">{t.subject}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle className="h-4 w-4 text-green-500" />
-                  <span className="font-semibold">{t.score}/{t.total}</span>
+                  <span className="font-semibold font-heading">{t.score}/{t.total}</span>
                 </div>
               </div>
             ))
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground text-center py-4 font-body">
               Aún no hay tests realizados. Genera tu primer test desde el inicio.
             </p>
           )}

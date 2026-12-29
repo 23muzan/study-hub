@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { BookOpen, GraduationCap, ShieldCheck, LogOut, Mail } from "lucide-react";
+import { BookOpen, GraduationCap, ShieldCheck, LogOut, Mail, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
@@ -16,6 +16,7 @@ const navItems = [
 
 export function Navbar() {
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const supabase = createSupabaseBrowser();
@@ -45,6 +46,7 @@ export function Navbar() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setUser(null);
+    setMobileMenuOpen(false);
     window.location.href = "/";
   };
 
@@ -58,10 +60,10 @@ export function Navbar() {
           className="flex items-center gap-2 font-bold tracking-tight"
         >
           <GraduationCap className="h-7 w-7 text-primary" />
-          <span className="text-xl font-bold">StudyHub</span>
+          <span className="text-xl font-bold font-heading">StudyHub</span>
         </Link>
 
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <div className="hidden md:flex items-center gap-6 text-sm font-medium font-body">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -80,13 +82,21 @@ export function Navbar() {
           })}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            className="md:hidden p-2 rounded-md text-foreground hover:bg-secondary transition-colors"
+            aria-label="Abrir menú"
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
           {user ? (
             <div className="relative flex items-center gap-2">
               <div className="flex-shrink-0">
                 <button
                   onClick={handleLogout}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-input bg-background hover:bg-secondary text-xs font-medium transition-colors"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-input bg-background hover:bg-secondary text-xs font-medium font-body transition-colors"
                 >
                   <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-primary-foreground shadow-sm">
                     {avatarLetter}
@@ -98,7 +108,7 @@ export function Navbar() {
               <ThemeToggle />
             </div>
           ) : (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <ThemeToggle />
               <Link href="/login" className="hidden sm:flex">
                 <Button variant="outline" size="sm">
@@ -110,6 +120,49 @@ export function Navbar() {
           )}
         </div>
       </div>
+
+      {/* Menú móvil */}
+      {mobileMenuOpen && (
+        <div className="md:hidden border-t border-border bg-background p-4">
+          <div className="space-y-2">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={cn(
+                    "flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium font-body transition-colors",
+                    "hover:bg-secondary hover:text-primary",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+            {user ? (
+              <div className="pt-4 border-t border-border/50">
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 w-full px-3 py-2.5 rounded-xl text-sm font-medium font-body text-left transition-colors hover:bg-secondary"
+                >
+                  <LogOut className="h-4 w-4" /> Cerrar sesión
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium font-body transition-colors hover:bg-secondary"
+              >
+                <Mail className="h-4 w-4" /> Iniciar sesión
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
     </nav>
   );
 }

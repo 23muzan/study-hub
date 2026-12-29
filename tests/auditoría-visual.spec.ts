@@ -1,31 +1,36 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Auditoría visual StudyHub", () => {
-  const resoluciones = [
-    { nombre: "desktop", viewport: { width: 1440, height: 900 } },
-    { nombre: "iphone", viewport: { width: 390, height: 844 } },
+  const escenarios = [
+    { nombre: "desktop", viewport: { width: 1440, height: 900 }, tema: "light" },
+    { nombre: "desktop-dark", viewport: { width: 1440, height: 900 }, tema: "dark" },
+    { nombre: "iphone", viewport: { width: 390, height: 844 }, tema: "light" },
+    { nombre: "iphone-dark", viewport: { width: 390, height: 844 }, tema: "dark" },
   ];
 
-  for (const res of resoluciones) {
-    test(`captura ${res.nombre} ${res.viewport.width}x${res.viewport.height}`, async ({ page }) => {
-      await page.setViewportSize(res.viewport);
+  for (const esc of escenarios) {
+    test(`captura ${esc.nombre} ${esc.viewport.width}x${esc.viewport.height} ${esc.tema}`, async ({ page }) => {
+      await page.setViewportSize(esc.viewport);
+
+      if (esc.tema === "dark") {
+        await page.evaluate(() => {
+          document.documentElement.classList.add("dark");
+        });
+      }
+
       await page.goto("http://localhost:3000", { waitUntil: "networkidle" });
       await page.waitForTimeout(1000);
 
-      // Captura completa de la página
       await page.screenshot({
-        path: `tests/capturas/studyhub-${res.nombre}.png`,
+        path: `tests/capturas/studyhub-${esc.nombre}.png`,
         fullPage: true,
       });
 
-      // Verificar que el hero título esté visible
       await expect(page.locator("h1")).toBeVisible();
 
-      // Verificar que no haya scroll horizontal en móvil
-      if (res.nombre === "iphone") {
+      if (esc.nombre.startsWith("iphone")) {
         const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
-        const viewportWidth = res.viewport.width;
-        expect(bodyWidth).toBeLessThanOrEqual(viewportWidth + 2);
+        expect(bodyWidth).toBeLessThanOrEqual(esc.viewport.width + 2);
       }
     });
   }

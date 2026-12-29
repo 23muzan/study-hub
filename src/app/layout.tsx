@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     siteName: "StudyHub",
     images: [
       {
-        url: "/og-image.png",
+        url: "/og-image.svg",
         width: 1200,
         height: 630,
         alt: "StudyHub",
@@ -53,6 +53,21 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  manifest: "/manifest.json",
+  icons: [
+    {
+      rel: "icon",
+      type: "image/svg+xml",
+      sizes: "any",
+      url: "/icon-192.svg",
+    },
+    {
+      rel: "apple-touch-icon",
+      type: "image/svg+xml",
+      sizes: "180x180",
+      url: "/icon-192.svg",
+    },
+  ],
 };
 
 export default function RootLayout({
@@ -62,6 +77,14 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" suppressHydrationWarning>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#2563EB" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="StudyHub" />
+      </head>
       <body className={`${outfit.variable} ${workSans.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
         <ThemeProvider>
           <Navbar />

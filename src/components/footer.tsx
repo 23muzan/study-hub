@@ -12,7 +12,7 @@ export function Footer() {
           StudyHub · Estudio inteligente para el sistema educativo español
         </p>
         <a
-          href={process.env.NEXT_PUBLIC_KOFI_URL ?? "#"}
+          href="https://ko-fi.com/23muzan"
           target="_blank"
           rel="noopener noreferrer"
           className={cn(

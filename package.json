@@ -38,6 +38,7 @@
     "typescript": "^5",
     "vercel": "47.0.4",
     "vitest": "^4.1.12",
-    "wrangler": "^4.177.0"
+    "wrangler": "^4.177.0",
+    "esbuild": "^0.28.2"
   }
 }

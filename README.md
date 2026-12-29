@@ -32,7 +32,7 @@ Aplicación web para generar tests tipo examen a partir de apuntes o archivos (P
 
 <div align="center">
 
-<a href="https://ko-fi.com"><img alt="Apoya el proyecto en Ko-fi" src="https://img.shields.io/badge/Ko--fi-Apoya_el_proyecto-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
+<a href="https://ko-fi.com/23muzan"><img alt="Apoya el proyecto en Ko-fi" src="https://img.shields.io/badge/Ko--fi-Apoya_el_proyecto-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
 
 </div>
 

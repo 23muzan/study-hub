@@ -14,6 +14,7 @@ Aplicación web para generar tests tipo examen a partir de apuntes o archivos (P
 [![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
 [![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
 [![Gemini AI](https://img.shields.io/badge/Gemini_AI-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![Idiomas ES EN FR](https://img.shields.io/badge/Idiomas-ES%20%7C%20EN%20%7C%20FR-4F46E5?style=for-the-badge&logo=googletranslate&logoColor=white)](https://github.com/23muzan/study-hub)
 
 </div>
 
@@ -29,6 +30,7 @@ Aplicación web para generar tests tipo examen a partir de apuntes o archivos (P
 | 🖨️ | **Hoja imprimible** | Exporta el examen a PDF listo para imprimir. |
 | 🌗 | **Tema claro y oscuro** | Interfaz responsive y accesible con Tailwind CSS. |
 | 🔐 | **Seguro por diseño** | Autenticación con Supabase, RLS por usuario, validación Zod y límite de peticiones. |
+| 🌍 | **Multi-idioma (ES/EN/FR)** | Selector de idioma en la barra superior, persistencia en localStorage y generación de IA en el idioma elegido. |
 
 <div align="center">
 
@@ -116,6 +118,15 @@ npm run build
 ### Nota sobre `npm audit`
 
 `npm audit --omit=dev` reporta avisos en `next@15.5.2` (postcss y sharp). Se mantiene `15.5.2` porque `@cloudflare/next-on-pages@1.13.16` (última versión) declara compatibilidad solo hasta esa versión y actualizar rompe `npm ci`. La app no usa `next/image` ni Server Actions, que son los puntos afectados por los avisos principales. Revisar de nuevo cuando `next-on-pages` publique soporte para versiones más recientes de Next.
+
+## 🌍 Soporte multi-idioma
+
+StudyHub está disponible en **Español (ES), Inglés (EN) y Francés (FR)**:
+
+- **Selector de idioma** en la barra superior (botón ES/EN/FR) con persistencia en `localStorage`. El idioma por defecto es Español.
+- **Diccionario de traducciones** ligero en `src/lib/i18n.ts` que cubre todos los textos visibles de `/`, `/dashboard`, `/review-failures`, `/login`, `/register` y componentes (botones, etiquetas, alertas y estados).
+- **Generación de IA en el idioma elegido**: las rutas `/api/generate-test` y `/api/summary` reciben el parámetro `lang` y envían el prompt a Gemini para que preguntas, opciones, explicaciones, resúmenes y flashcards se generen exactamente en el idioma seleccionado.
+- Mantiene **Edge Runtime** en Cloudflare Pages y **coste 0 €**.
 
 ## Despliegue en Cloudflare Pages
 

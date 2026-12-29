@@ -3,6 +3,7 @@ import { Outfit, Work_Sans } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Navbar } from "@/components/navbar";
+import { Footer } from "@/components/footer";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", weight: ["300","400","500","600","700"] });
 const workSans = Work_Sans({ subsets: ["latin"], variable: "--font-work-sans", weight: ["300","400","500","600","700"] });
@@ -89,6 +90,7 @@ export default function RootLayout({
         <ThemeProvider>
           <Navbar />
           <main className="max-w-6xl mx-auto px-4 pb-12 space-y-8">{children}</main>
+          <Footer />
         </ThemeProvider>
       </body>
     </html>

@@ -170,7 +170,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="text-center space-y-4">
           <div>
-            <CardTitle className="text-2xl flex items-center justify-center gap-2 font-heading">
+            <CardTitle as="h2" className="text-2xl flex items-center justify-center gap-2 font-heading">
               {isLogin ? <LogIn className="h-6 w-6" /> : <UserPlus className="h-6 w-6" />}
               {isLogin ? "Iniciar sesión" : "Crear cuenta"}
             </CardTitle>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://study-hub-3kp.pages.dev/sitemap.xml

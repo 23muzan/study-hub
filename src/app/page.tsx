@@ -550,7 +550,7 @@ export default function HomePage() {
                   <Sparkles className="h-8 w-8" />
                 </div>
               </div>
-              <CardTitle className="text-2xl font-bold font-heading">Genera tu primer test</CardTitle>
+              <CardTitle as="h2" className="text-2xl font-bold font-heading">Genera tu primer test</CardTitle>
               <CardDescription className="text-muted-foreground max-w-md mx-auto font-body">
                 Ve a la pestaña <strong className="text-foreground font-body">Generar</strong>, sube tus apuntes o pega el texto,
                 y desbloquea el examen, el resumen y las flashcards.
@@ -584,7 +584,7 @@ export default function HomePage() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="text-xl font-bold font-heading">Resultado del examen</CardTitle>
+                      <CardTitle as="h2" className="text-xl font-bold font-heading">Resultado del examen</CardTitle>
                       <CardDescription className="font-body">
                         Tu puntuación final y detalle de respuestas.
                       </CardDescription>

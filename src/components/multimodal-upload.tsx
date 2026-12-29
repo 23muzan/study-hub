@@ -123,7 +123,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               )}
               {kind === "text" ? "Texto" : kind === "pdf" ? "PDF" : "Imagen"}
             </div>
-            <CardTitle className="text-xl font-bold font-heading">Entrada multimodal</CardTitle>
+            <CardTitle as="h2" className="text-xl font-bold font-heading">Entrada multimodal</CardTitle>
             <CardDescription className="font-body">
               Pega texto, sube una foto de apuntes/pizarra o un PDF. Se envía directamente a Gemini.
             </CardDescription>
@@ -241,6 +241,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
             accept=".pdf,.jpg,.png,.webp"
             onChange={handleFile}
             className="hidden"
+            aria-label="Seleccionar archivo (PDF, JPG, PNG, WEBP)"
           />
           <button
             type="button"

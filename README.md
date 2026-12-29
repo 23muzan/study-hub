@@ -1,6 +1,42 @@
-# StudyHub Pro
+<div align="center">
+
+# 🎓 StudyHub Pro
+
+**Convierte tus apuntes en exámenes tipo test, repasa tus fallos y llega preparado al examen.**
 
 Aplicación web para generar tests tipo examen a partir de apuntes o archivos (PDF, imagen o texto), repasar fallos y seguir el progreso. Construida con Next.js 15 (App Router), Supabase (Auth + PostgreSQL con RLS) y Google Gemini.
+
+[![Demo en vivo](https://img.shields.io/badge/Demo_en_vivo-study--hub--3kp.pages.dev-2563EB?style=for-the-badge&logo=googlechrome&logoColor=white)](https://study-hub-3kp.pages.dev)
+
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://pages.cloudflare.com)
+[![Gemini AI](https://img.shields.io/badge/Gemini_AI-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+
+</div>
+
+## ✨ Funciones principales
+
+| | Función | Qué hace |
+| :-: | --- | --- |
+| 📄 | **Tests desde tus apuntes** | Sube un PDF, una imagen o texto y Gemini AI genera preguntas tipo examen. |
+| ✅ | **Modo examen** | Corrección automática con nota sobre 10 y penalización por fallo. |
+| 🔁 | **Repaso de fallos** | Guarda las preguntas falladas para practicarlas hasta dominarlas. |
+| 📊 | **Seguimiento de progreso** | Panel personal con historial de tests y evolución. |
+| 🗂️ | **Resumen y flashcards** | Resumen ejecutivo y tarjetas 3D para repasar conceptos clave. |
+| 🖨️ | **Hoja imprimible** | Exporta el examen a PDF listo para imprimir. |
+| 🌗 | **Tema claro y oscuro** | Interfaz responsive y accesible con Tailwind CSS. |
+| 🔐 | **Seguro por diseño** | Autenticación con Supabase, RLS por usuario, validación Zod y límite de peticiones. |
+
+<div align="center">
+
+<a href="https://ko-fi.com"><img alt="Apoya el proyecto en Ko-fi" src="https://img.shields.io/badge/Ko--fi-Apoya_el_proyecto-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
+
+</div>
+
+---
 
 ## Requisitos
 

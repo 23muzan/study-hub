@@ -9,6 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
 import { ExamMode } from "@/components/exam-mode";
+import { useLang } from "@/components/i18n-provider";
+import { t } from "@/lib/i18n";
 
 interface FailedQuestion {
   id: string;
@@ -31,6 +33,7 @@ interface MiniQuestion {
 }
 
 export default function ReviewFailuresPage() {
+  const { lang } = useLang();
   const router = useRouter();
   const [failedQuestions, setFailedQuestions] = useState<FailedQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -46,7 +49,7 @@ export default function ReviewFailuresPage() {
   useEffect(() => {
     if (!supabase) {
       setLoading(false);
-      setError("Supabase no está configurado.");
+      setError(t(lang, "authSupabaseNoConfig"));
       return;
     }
 
@@ -67,7 +70,7 @@ export default function ReviewFailuresPage() {
         .order("created_at", { ascending: false });
 
       if (err) {
-        setError("No se pudieron cargar las preguntas falladas.");
+        setError(t(lang, "errGenerarTest"));
         setLoading(false);
         return;
       }
@@ -75,9 +78,8 @@ export default function ReviewFailuresPage() {
       setFailedQuestions((rows || []) as FailedQuestion[]);
       setLoading(false);
     });
-  }, [supabase, router]);
+  }, [supabase, router, lang]);
 
-  // Al quitar una pregunta de la lista, recoloca el índice y limpia la respuesta mostrada.
   const removeFromList = (id: string) => {
     const next = failedQuestions.filter((item) => item.id !== id);
     setFailedQuestions(next);
@@ -93,18 +95,18 @@ export default function ReviewFailuresPage() {
       .update({ reviewed: true })
       .eq("id", id);
     if (err) {
-      setError("No se pudo marcar como dominada.");
+      setError(t(lang, "errGuardarHistorial"));
       return;
     }
     removeFromList(id);
   };
 
   const deleteFailure = async (id: string) => {
-    if (!window.confirm("¿Eliminar esta pregunta fallada?")) return;
+    if (!window.confirm(t(lang, "dashboardEliminar"))) return;
     if (!supabase) return;
     const { error: err } = await supabase.from("failed_questions").delete().eq("id", id);
     if (err) {
-      setError("No se pudo eliminar.");
+      setError(t(lang, "errEliminarPregunta"));
       return;
     }
     removeFromList(id);
@@ -146,7 +148,7 @@ export default function ReviewFailuresPage() {
   if (loading) {
     return (
       <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-        <div className="text-muted-foreground">Cargando tus repasos…</div>
+        <div className="text-muted-foreground">{t(lang, "commonCargando")}</div>
       </div>
     );
   }
@@ -161,25 +163,27 @@ export default function ReviewFailuresPage() {
     );
   }
 
-  // Modo mini-test con todas las preguntas falladas seguidas (formato examen)
   if (miniActive && miniQuestions.length > 0) {
     return (
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight font-heading">Mini-test de fallos</h1>
+            <h1 className="text-3xl font-bold tracking-tight font-heading">
+              {t(lang, "reviewMiniTestTitulo")}
+            </h1>
             <p className="text-muted-foreground font-body">
-              Practica seguidas las {miniQuestions.length} preguntas que fallaste, en formato examen.
+              {t(lang, "reviewMiniTestSub", { count: miniQuestions.length })}
             </p>
           </div>
           <Button variant="outline" onClick={exitMiniTest} className="font-body">
-            <ArrowLeft className="mr-2 h-4 w-4" /> Volver al repaso
+            <ArrowLeft className="mr-2 h-4 w-4" /> {t(lang, "navPanel")}
           </Button>
         </div>
 
         <ExamMode
+          lang={lang}
           questions={miniQuestions}
-          subject="Mini-test de fallos"
+          subject={t(lang, "reviewMiniTestTitulo")}
           autoStart
           onFinish={() => {}}
         />
@@ -192,14 +196,16 @@ export default function ReviewFailuresPage() {
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight font-heading">Repaso de fallos</h1>
-            <p className="text-muted-foreground font-body">No tienes preguntas pendientes de repaso. ¡Bien hecho!</p>
+            <h1 className="text-3xl font-bold tracking-tight font-heading">
+              {t(lang, "reviewTitulo")}
+            </h1>
+            <p className="text-muted-foreground font-body">{t(lang, "reviewSinPendientes")}</p>
           </div>
           <Link
             href="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium font-body text-primary-foreground shadow-sm transition-all hover:bg-primary/90"
           >
-            Generar un nuevo test
+            {t(lang, "reviewGenerarNuevo")}
           </Link>
         </div>
       </div>
@@ -210,17 +216,15 @@ export default function ReviewFailuresPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Repaso de fallos</h1>
-          <p className="text-muted-foreground">
-            Repasa solo las preguntas que fallaste para afianzar el conocimiento.
-          </p>
+          <h1 className="text-3xl font-bold tracking-tight">{t(lang, "reviewTitulo")}</h1>
+          <p className="text-muted-foreground">{t(lang, "reviewSubtitulo")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={startMiniTest} className="variant-glow font-body">
-            <Play className="mr-2 h-4 w-4" /> Hacer mini-test con mis fallos
+            <Play className="mr-2 h-4 w-4" /> {t(lang, "reviewHacerMiniTest")}
           </Button>
           <Button variant="outline" onClick={nextQuestion} className="font-body">
-            <RotateCcw className="mr-2 h-4 w-4" /> Otro repaso
+            <RotateCcw className="mr-2 h-4 w-4" /> {t(lang, "reviewOtroRepaso")}
           </Button>
         </div>
       </div>
@@ -250,7 +254,7 @@ export default function ReviewFailuresPage() {
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-base font-heading">{item.subject}</CardTitle>
                   <Badge variant="outline" className="text-xs font-body">
-                    {item.reviewed ? "Dominada" : "Fallada"}
+                    {item.reviewed ? t(lang, "reviewDominada") : t(lang, "reviewFallada")}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-1">
@@ -262,8 +266,8 @@ export default function ReviewFailuresPage() {
                       void markMastered(item.id);
                     }}
                     disabled={item.reviewed}
-                    title="Marcar como dominada"
-                    aria-label="Marcar como dominada"
+                    title={t(lang, "reviewMarcarDominada")}
+                    aria-label={t(lang, "reviewMarcarDominada")}
                   >
                     <CheckCircle2 className="h-3 w-3" />
                   </Button>
@@ -274,8 +278,8 @@ export default function ReviewFailuresPage() {
                       e.stopPropagation();
                       void deleteFailure(item.id);
                     }}
-                    title="Eliminar"
-                    aria-label="Eliminar pregunta fallada"
+                    title={t(lang, "reviewEliminar")}
+                    aria-label={t(lang, "reviewEliminar")}
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
@@ -289,7 +293,7 @@ export default function ReviewFailuresPage() {
 
       <Card className="rounded-xl border border-card bg-card p-6 shadow-sm">
         <CardHeader>
-          <CardTitle className="font-heading">Pregunta actual</CardTitle>
+          <CardTitle className="font-heading">{t(lang, "reviewPreguntaActual")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground font-body">{q.question}</p>
@@ -326,13 +330,13 @@ export default function ReviewFailuresPage() {
               onClick={() => markMastered(q.id)}
               className="mt-3 w-auto font-body"
             >
-              <Check className="mr-2 h-4 w-4" /> Ya dominada, no repetir
+              <Check className="mr-2 h-4 w-4" /> {t(lang, "reviewYaDominada")}
             </Button>
           )}
         </CardContent>
         <CardFooter className="pt-4">
           <Button onClick={nextQuestion} className="w-full font-body">
-            Siguiente pregunta fallada
+            {t(lang, "reviewSiguientePregunta")}
           </Button>
         </CardFooter>
       </Card>

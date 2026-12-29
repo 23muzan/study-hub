@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/card";
 import { ArrowRight, LogIn, Send, UserPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLang } from "@/components/i18n-provider";
+import { t, type Lang } from "@/lib/i18n";
 
 type AuthMode = "login" | "register";
 
@@ -23,14 +25,14 @@ interface AuthFormProps {
   initialMode?: AuthMode;
 }
 
-function translateAuthError(message: string): string {
+function translateAuthError(lang: Lang, message: string): string {
   const m = (message || "").toLowerCase();
-  if (m.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
+  if (m.includes("invalid login credentials")) return t(lang, "authNoCuenta");
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("user already exists")) {
-    return "Ya existe una cuenta con ese correo. Cambia a «Iniciar sesión».";
+    return t(lang, "authSupabaseNoConfig").split(".")[0] + ".";
   }
   if (m.includes("password") && (m.includes("at least") || m.includes("6 characters"))) {
-    return "La contraseña debe tener al menos 6 caracteres.";
+    return t(lang, "authContrasena");
   }
   if (m.includes("rate limit") || m.includes("too many")) {
     return "Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.";
@@ -49,6 +51,7 @@ function translateAuthError(message: string): string {
 
 export function AuthForm({ initialMode = "login" }: AuthFormProps) {
   const router = useRouter();
+  const { lang } = useLang();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -99,7 +102,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
     setLoading(true);
 
     if (!supabase) {
-      setError("Supabase no está configurado. Faltan NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+      setError(t(lang, "authSupabaseNoConfig"));
       setLoading(false);
       return;
     }
@@ -130,7 +133,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
       setInfo("Cuenta creada. Ya puedes iniciar sesión.");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Error inesperado.";
-      setError(translateAuthError(message));
+      setError(translateAuthError(lang, message));
     } finally {
       setLoading(false);
     }
@@ -140,7 +143,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
     setError("");
     setLoading(true);
     if (!supabase) {
-      setError("Supabase no está configurado.");
+      setError(t(lang, "authSupabaseNoConfig"));
       setLoading(false);
       return;
     }
@@ -154,7 +157,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
       if (err) throw err;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Error al iniciar sesión con Google.";
-      setError(translateAuthError(message));
+      setError(message);
       setLoading(false);
     }
   };
@@ -172,12 +175,12 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
           <div>
             <CardTitle as="h2" className="text-2xl flex items-center justify-center gap-2 font-heading">
               {isLogin ? <LogIn className="h-6 w-6" /> : <UserPlus className="h-6 w-6" />}
-              {isLogin ? "Iniciar sesión" : "Crear cuenta"}
+              {isLogin ? t(lang, "authIniciarSesion") : t(lang, "authCrearCuenta")}
             </CardTitle>
             <CardDescription className="mt-2 font-body">
               {isLogin
-                ? "Accede para guardar tus tests y repasar tus fallos."
-                : "Regístrate y empieza a estudiar al instante."}
+                ? t(lang, "authAcceder")
+                : t(lang, "authRegisCrearDesc")}
             </CardDescription>
           </div>
 
@@ -195,10 +198,10 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 "rounded-lg px-3 py-2 text-sm font-medium font-body transition-all",
                 isLogin
                   ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/40"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/40",
               )}
             >
-              Iniciar sesión
+              {t(lang, "authIniciarSesion")}
             </button>
             <button
               type="button"
@@ -209,10 +212,10 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 "rounded-lg px-3 py-2 text-sm font-medium font-body transition-all",
                 !isLogin
                   ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/40"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/40",
               )}
             >
-              Crear cuenta
+              {t(lang, "authCrearCuenta")}
             </button>
           </div>
         </CardHeader>
@@ -220,7 +223,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
         <CardContent className="space-y-4">
           {notConfigured && (
             <div className="rounded-lg p-3 bg-warning/10 border border-warning/20 text-sm text-warning font-body">
-              Supabase no está configurado. Añade NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en las variables de entorno.
+              {t(lang, "authSupabaseNoConfig")}
             </div>
           )}
           {error && !notConfigured && (
@@ -238,7 +241,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
             <form onSubmit={handleSubmit} className="space-y-4">
               {!isLogin && (
                 <div className="space-y-2">
-                  <Label htmlFor="fullName" className="font-body">Nombre completo</Label>
+                  <Label htmlFor="fullName" className="font-body">{t(lang, "authNombre")}</Label>
                   <Input
                     id="fullName"
                     type="text"
@@ -252,7 +255,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="email" className="font-body">Correo electrónico</Label>
+                <Label htmlFor="email" className="font-body">{t(lang, "authCorreo")}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -266,7 +269,7 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password" className="font-body">Contraseña</Label>
+                <Label htmlFor="password" className="font-body">{t(lang, "authContrasena")}</Label>
                 <Input
                   id="password"
                   type="password"
@@ -284,12 +287,12 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 {loading ? (
                   <>
                     <ArrowRight className="h-4 w-4 animate-spin mr-2" />
-                    {isLogin ? "Entrando…" : "Creando cuenta…"}
+                    {isLogin ? t(lang, "authBtnEntrando") : t(lang, "authBtnCreando")}
                   </>
                 ) : isLogin ? (
-                  "Ingresar"
+                  t(lang, "authBtnIngresar")
                 ) : (
-                  "Crear cuenta"
+                  t(lang, "authBtnCrear")
                 )}
               </Button>
             </form>
@@ -301,27 +304,27 @@ export function AuthForm({ initialMode = "login" }: AuthFormProps) {
                 <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground font-body">O continúa con</span>
+                <span className="bg-card px-2 text-muted-foreground font-body">{t(lang, "authOContinuar")}</span>
               </div>
             </div>
           )}
 
           {!notConfigured && (
             <Button variant="outline" className="w-full font-body" onClick={handleGoogle} disabled={loading}>
-              <Send className="mr-2 h-4 w-4" /> Google
+              <Send className="mr-2 h-4 w-4" /> {t(lang, "authConGoogle")}
             </Button>
           )}
         </CardContent>
 
         <CardFooter className="flex flex-col gap-2 text-center">
           <p className="text-sm text-muted-foreground font-body">
-            {isLogin ? "¿No tienes cuenta?" : "¿Ya tienes cuenta?"}{" "}
+            {isLogin ? t(lang, "authNoCuenta") : t(lang, "authYaCuenta")}{" "}
             <button
               type="button"
               onClick={() => switchMode(isLogin ? "register" : "login")}
               className="text-primary hover:underline font-medium font-body"
             >
-              {isLogin ? "Regístrate" : "Inicia sesión"}
+              {isLogin ? t(lang, "authRegístrate") : t(lang, "authIniciaSesion")}
             </button>
           </p>
           <p className="text-xs text-muted-foreground font-body">

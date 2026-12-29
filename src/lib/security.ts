@@ -17,6 +17,7 @@ export const GenerateTestSchema = z.object({
   count: z.enum(["5", "10", "15", "20"]).optional().default("10"),
   difficulty: z.enum(["Básico", "Examen", "Nivel Dios"]).optional().default("Examen"),
   penalty: z.boolean().optional().default(false),
+  lang: z.enum(["es", "en", "fr"]).optional().default("es"),
   file: z
     .object({
       name: z.string().min(1).max(255),
@@ -53,6 +54,7 @@ export const GeneratedQuestionsSchema = z.array(GeneratedQuestionSchema).min(1).
 export const GenerateSummarySchema = z.object({
   subject: z.string().min(1).max(200).trim(),
   notes: z.string().max(50000).optional().default(""),
+  lang: z.enum(["es", "en", "fr"]).optional().default("es"),
 });
 
 export type GenerateSummaryInput = z.infer<typeof GenerateSummarySchema>;

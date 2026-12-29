@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { computeExamResults, type ExamQuestionLike } from "@/lib/exam";
+import { t, type Lang } from "@/lib/i18n";
 
 export type Difficulty = "Básico" | "Examen" | "Nivel Dios";
 
@@ -24,6 +25,7 @@ export interface ExamFinishPayload {
 }
 
 interface ExamModeProps {
+  lang: Lang;
   questions: ExamQuestion[];
   subject: string;
   onFinish: (result: ExamFinishPayload) => void;
@@ -33,7 +35,6 @@ interface ExamModeProps {
 }
 
 const QUESTION_COUNTS = [5, 10, 15, 20];
-const DIFFICULTIES: Difficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
 function secondsPerQuestionFor(difficulty: Difficulty): number {
   if (difficulty === "Básico") return 60;
@@ -47,7 +48,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-export function ExamMode({ questions, subject, onFinish, autoStart = false }: ExamModeProps) {
+export function ExamMode({ lang, questions, subject, onFinish, autoStart = false }: ExamModeProps) {
   const availableCounts = useMemo(() => {
     const counts = QUESTION_COUNTS.filter((c) => c <= questions.length);
     return counts.length > 0 ? counts : [questions.length];
@@ -169,16 +170,20 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
         <CardHeader>
           <div className="flex items-center gap-2 mb-3">
             <Film className="h-5 w-5 text-primary" />
-            <CardTitle className="text-xl font-bold font-heading">Modo Examen</CardTitle>
+            <CardTitle className="text-xl font-bold font-heading">
+              {t(lang, "examTitulo")}
+            </CardTitle>
           </div>
           <CardDescription className="font-body">
-            Simula un examen real del sistema español con cronómetro y puntuación sobre 10.
+            {t(lang, "examDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 md:grid-cols-12">
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">Preguntas</label>
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
+                {t(lang, "examPreguntas")}
+              </label>
               <div className="flex items-center justify-between">
                 {availableCounts.map((c) => (
                   <button
@@ -199,13 +204,15 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
               </div>
             </div>
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">Ritmo del examen</label>
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
+                {t(lang, "examRitmo")}
+              </label>
               <div className="space-y-2">
-                {DIFFICULTIES.map((d) => (
+                {["Básico", "Examen", "Nivel Dios"].map((d) => (
                   <button
                     key={d}
                     type="button"
-                    onClick={() => setDifficulty(d)}
+                    onClick={() => setDifficulty(d as Difficulty)}
                     aria-pressed={difficulty === d}
                     className={cn(
                       "w-full text-left rounded-xl px-3 py-2 text-sm font-medium font-body transition-all border",
@@ -214,13 +221,15 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
                         : "bg-secondary text-secondary-foreground border-border hover:bg-muted",
                     )}
                   >
-                    {d} <span className="opacity-75">· {secondsPerQuestionFor(d)} s/pregunta</span>
+                    {d} <span className="opacity-75">· {secondsPerQuestionFor(d as Difficulty)} s/pregunta</span>
                   </button>
                 ))}
               </div>
             </div>
             <div className="md:col-span-4 lg:col-span-3 space-y-3">
-              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">Reglas</label>
+              <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
+                {t(lang, "examReglas")}
+              </label>
               <div className="flex items-center gap-3 p-4 rounded-xl border border-input bg-secondary/40">
                 <input
                   type="checkbox"
@@ -228,24 +237,30 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
                   onChange={() => setPenalty(!penalty)}
                   className="rounded border-primary text-primary focus:ring-primary"
                 />
-                <span className="text-sm font-body">Penalización tipo examen (3 fallos restan 1 acierto)</span>
+                <span className="text-sm font-body">
+                  {t(lang, "examPenalizacion")}
+                </span>
               </div>
               <p className="text-xs text-muted-foreground font-body">
-                Nota calculada sobre 10. Cada 3 respuestas incorrectas restan 1 acierto.
+                {t(lang, "examNota")}
               </p>
             </div>
           </div>
           <div className="bg-card/50 rounded-2xl p-4 border border-border/50">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium font-body">{examQuestions.length} preguntas</span>
-              <span className="text-sm font-mono text-muted-foreground">{totalSeconds}s estimados</span>
+              <span className="text-sm font-medium font-body">
+                {examQuestions.length} {t(lang, "examPreguntas")}
+              </span>
+              <span className="text-sm font-mono text-muted-foreground">
+                {totalSeconds} {t(lang, "examTiempoRestante")}
+              </span>
             </div>
             <Progress value={100} className="h-2" />
           </div>
         </CardContent>
         <CardFooter>
           <Button type="button" onClick={startExam} className="w-full py-3 text-lg variant-glow font-body">
-            <Play className="h-4 w-4 mr-2" /> Iniciar examen
+            <Play className="h-4 w-4 mr-2" /> {t(lang, "examBtnIniciar")}
           </Button>
         </CardFooter>
       </Card>
@@ -259,22 +274,26 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-2">
             <Timer className="h-5 w-5 text-muted-foreground" />
-            <span className="font-mono font-bold text-lg">{mins.toString().padStart(2, "0")}:{secs.toString().padStart(2, "0")}</span>
+            <span className="font-mono font-bold text-lg">
+              {mins.toString().padStart(2, "0")}:{secs.toString().padStart(2, "0")}
+            </span>
             {timeLeft <= 30 && <span className="text-destructive font-bold animate-pulse">{timeLeft <= 10 ? "⚡" : ""}</span>}
           </div>
           <div className="flex items-center gap-2">
             <Badge variant={penalty ? "warning" : "secondary"} className="text-xs font-bold font-body">
-              {penalty ? "Penalización: ON" : "Sin penalización"}
+              {penalty ? t(lang, "examPenalizacion").split(" (")[0] : "Sin penalización"}
             </Badge>
             <Button variant="outline" size="sm" onClick={finishExam}>
-              Terminar
+              {t(lang, "examTerminar")}
             </Button>
           </div>
         </div>
         <Progress value={progress} className="h-2.5" />
         <div className="flex items-center justify-between text-xs text-muted-foreground font-body">
-          <span>Pregunta {current + 1} de {examQuestions.length}</span>
-          <span className="hidden sm:inline">Atajos: pulsa 1-4 para responder</span>
+          <span>
+            {t(lang, "examPregunta")} {current + 1} de {examQuestions.length}
+          </span>
+          <span className="hidden sm:inline">{t(lang, "examAtajos")}</span>
         </div>
 
         <Card className="rounded-3xl border-glow p-6 md:p-8 shadow-2xl min-h-[420px]">
@@ -316,7 +335,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
               }}
               className="w-full py-3 text-lg font-body"
             >
-              {current < examQuestions.length - 1 ? "Siguiente pregunta" : "Finalizar examen"}
+              {current < examQuestions.length - 1 ? t(lang, "examSiguiente") : t(lang, "examFinalizar")}
             </Button>
           </CardFooter>
         </Card>
@@ -337,7 +356,9 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
             <AlertCircle className="h-6 w-6 text-amber-500" />
           )}
           <div>
-            <CardTitle className="text-xl font-bold font-heading">Examen finalizado</CardTitle>
+            <CardTitle className="text-xl font-bold font-heading">
+              {t(lang, "examExamenFinalizado")}
+            </CardTitle>
             <CardDescription className="font-body">{subject}</CardDescription>
           </div>
         </div>
@@ -345,8 +366,8 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
       <CardContent className="space-y-6">
         <div className="grid gap-4 md:grid-cols-4">
           {[
-            { label: "Nota", value: grade.toFixed(1) + "/10", color: "text-primary" },
-            { label: "Aciertos", value: correct, color: "text-green-600" },
+            { label: t(lang, "examTitulo"), value: grade.toFixed(1) + "/10", color: "text-primary" },
+            { label: t(lang, "examPreguntas"), value: correct, color: "text-green-600" },
             { label: "Fallos", value: wrong, color: "text-red-600" },
             { label: "Porcentaje", value: percentage + "%", color: "text-amber-600" },
           ].map((stat, i) => (
@@ -360,7 +381,7 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
         </div>
         <div className="space-y-3">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
-            Repaso de respuestas
+            {t(lang, "examRepasoRespuestas")}
           </p>
           {details.map((d, i) => (
             <div key={i} className="flex items-center justify-between p-4 rounded-xl border border-border/50 bg-secondary/40">
@@ -374,10 +395,14 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
                 ) : (
                   <>
                     <AlertCircle className="h-4 w-4 text-red-500" />
-                    <span className="text-xs text-muted-foreground font-body">Tu: {d.userAnswer !== null ? String.fromCharCode(65 + d.userAnswer) : "—"}</span>
+                    <span className="text-xs text-muted-foreground font-body">
+                      {t(lang, "examTu")} {d.userAnswer !== null ? String.fromCharCode(65 + d.userAnswer) : "—"}
+                    </span>
                   </>
                 )}
-                <span className="text-xs font-medium text-primary font-body">Correcta: {String.fromCharCode(65 + d.correctAnswer)}</span>
+                <span className="text-xs font-medium text-primary font-body">
+                  {t(lang, "examCorrecta")} {String.fromCharCode(65 + d.correctAnswer)}
+                </span>
               </div>
             </div>
           ))}
@@ -386,11 +411,11 @@ export function ExamMode({ questions, subject, onFinish, autoStart = false }: Ex
       <CardFooter>
         {autoStart ? (
           <Button onClick={startExam} className="w-full py-3 text-lg font-body">
-            <FileText className="h-4 w-4 mr-2" /> Repetir mini-test
+            <FileText className="h-4 w-4 mr-2" /> {t(lang, "examRepetirMiniTest")}
           </Button>
         ) : (
           <Button onClick={() => { setCurrent(0); setPhase("setup"); }} className="w-full py-3 text-lg font-body">
-            <FileText className="h-4 w-4 mr-2" /> Nuevo examen
+            <FileText className="h-4 w-4 mr-2" /> {t(lang, "reviewTitulo")}
           </Button>
         )}
       </CardFooter>

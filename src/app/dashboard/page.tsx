@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
 import { cn } from "@/lib/utils";
+import { useLang } from "@/components/i18n-provider";
+import { t } from "@/lib/i18n";
 
 interface StatCardProps {
   title: string;
@@ -63,6 +65,7 @@ function round1(n: number): number {
 }
 
 export default function DashboardPage() {
+  const { lang } = useLang();
   const router = useRouter();
   const [stats, setStats] = useState<SubjectStat[]>([]);
   const [recentTests, setRecentTests] = useState<TestRow[]>([]);
@@ -79,7 +82,7 @@ export default function DashboardPage() {
   const loadData = useCallback(async () => {
     if (!supabase) {
       setLoading(false);
-      setError("Supabase no está configurado.");
+      setError(t(lang, "authSupabaseNoConfig"));
       return;
     }
 
@@ -105,7 +108,7 @@ export default function DashboardPage() {
     ]);
 
     if (testsRes.error) {
-      setError("No se pudieron cargar los tests.");
+      setError(t(lang, "errGenerarTest"));
       setLoading(false);
       return;
     }
@@ -117,8 +120,8 @@ export default function DashboardPage() {
     setRecentTests(testsList.slice(0, 6));
     setTotalTests(testsList.length);
 
-    const percentages = testsList.map((t) =>
-      t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0
+    const percentages = testsList.map((testRow) =>
+      testRow.total_questions > 0 ? (testRow.score / testRow.total_questions) * 100 : 0
     );
     setGlobalAverage(
       percentages.length
@@ -143,16 +146,16 @@ export default function DashboardPage() {
       return map.get(name)!;
     };
 
-    testsList.forEach((t) => {
-      const entry = ensure(t.subject || "Sin asignatura");
-      const pct = t.total_questions > 0 ? (t.score / t.total_questions) * 100 : 0;
+    testsList.forEach((testRow) => {
+      const entry = ensure(testRow.subject || t(lang, "dashboardSinTests"));
+      const pct = testRow.total_questions > 0 ? (testRow.score / testRow.total_questions) * 100 : 0;
       entry.scores.push(pct);
       entry.count += 1;
-      entry.failed += Math.max(0, t.total_questions - t.score);
+      entry.failed += Math.max(0, testRow.total_questions - testRow.score);
     });
 
     failedList.forEach((f) => {
-      const entry = ensure(f.subject || "Sin asignatura");
+      const entry = ensure(f.subject || t(lang, "dashboardSinTests"));
       if (f.reviewed === true) entry.mastered += 1;
       else entry.pending += 1;
     });
@@ -173,7 +176,7 @@ export default function DashboardPage() {
 
     setStats(statsArray);
     setLoading(false);
-  }, [supabase, router]);
+  }, [supabase, router, lang]);
 
   useEffect(() => {
     void loadData();
@@ -186,11 +189,11 @@ export default function DashboardPage() {
   };
 
   const deleteTest = async (id: string) => {
-    if (!window.confirm("¿Eliminar este test?")) return;
+    if (!window.confirm(t(lang, "dashboardEliminar"))) return;
     if (!supabase) return;
     const { error: err } = await supabase.from("tests").delete().eq("id", id);
     if (err) {
-      setError("No se pudo eliminar el test.");
+      setError(t(lang, "errEliminarTest"));
       return;
     }
     await loadData();
@@ -199,7 +202,7 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-        <div className="text-muted-foreground">Cargando tu panel…</div>
+        <div className="text-muted-foreground">{t(lang, "commonCargando")}</div>
       </div>
     );
   }
@@ -208,11 +211,13 @@ export default function DashboardPage() {
     <div className="space-y-6 pt-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight font-heading">Panel de estudio</h1>
-          <p className="text-muted-foreground font-body">Tu progreso por asignatura y notas recientes.</p>
+          <h1 className="text-3xl font-bold tracking-tight font-heading">
+            {t(lang, "dashboardTitulo")}
+          </h1>
+          <p className="text-muted-foreground font-body">{t(lang, "dashboardSubtitulo")}</p>
         </div>
         <Button onClick={handleRefresh} disabled={refreshing} className="hidden sm:inline-flex font-body">
-          <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "animate-spin")} /> Actualizar
+          <RefreshCw className={cn("mr-2 h-4 w-4", refreshing && "animate-spin")} /> {t(lang, "dashboardActualizar")}
         </Button>
       </div>
 
@@ -226,19 +231,19 @@ export default function DashboardPage() {
       {/* Tarjetas visuales principales */}
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
-          title="Nota media global"
+          title={t(lang, "dashboardNotaMedia")}
           value={`${globalAverage}%`}
-          delta={totalTests > 0 ? `Equivale a ${(globalAverage / 10).toFixed(1)}/10` : "Aún no hay tests realizados"}
+          delta={totalTests > 0 ? `Equivale a ${(globalAverage / 10).toFixed(1)}/10` : t(lang, "dashboardSinTests")}
           Icon={TrendingUp}
         />
         <StatCard
-          title="Total de tests"
+          title={t(lang, "dashboardTotalTests")}
           value={totalTests}
           delta={totalTests === 1 ? "1 examen completado" : `${totalTests} exámenes completados`}
           Icon={BookOpen}
         />
         <StatCard
-          title="Preguntas dominadas"
+          title={t(lang, "dashboardPreguntasDominadas")}
           value={masteredCount}
           delta={`${pendingCount} ${pendingCount === 1 ? "pendiente" : "pendientes"} de repaso`}
           Icon={CheckCircle2}
@@ -249,7 +254,7 @@ export default function DashboardPage() {
       {/* Progreso desglosado por asignatura */}
       <div className="space-y-3">
         <h2 className="text-lg font-semibold flex items-center gap-2">
-          <TrendingUp className="h-4 w-4 text-muted-foreground" /> Progreso por asignatura
+          <TrendingUp className="h-4 w-4 text-muted-foreground" /> {t(lang, "dashboardProgresoAsignatura")}
         </h2>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {stats.length > 0 ? (
@@ -280,7 +285,7 @@ export default function DashboardPage() {
             ))
           ) : (
             <div className="col-span-full rounded-2xl border border-card bg-card p-8 text-center">
-              <p className="text-muted-foreground">Aún no hay tests realizados. Genera tu primer test desde el inicio.</p>
+              <p className="text-muted-foreground">{t(lang, "dashboardSinTests")}</p>
             </div>
           )}
         </div>
@@ -291,43 +296,43 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold flex items-center gap-2">
             <Clock className="h-4 w-4" />
-            Tests recientes
+            {t(lang, "dashboardTestsRecientes")}
           </h3>
         </div>
         <div className="space-y-3">
           {recentTests.length > 0 ? (
-            recentTests.map((t) => (
+            recentTests.map((testRow) => (
               <div
-                key={t.id}
+                key={testRow.id}
                 className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
               >
                 <div className="flex items-center gap-3 flex-1">
                   <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-medium">
-                    {new Date(t.created_at).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" })}
+                    {new Date(testRow.created_at).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" })}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{t.title}</p>
-                    <p className="text-xs text-muted-foreground truncate">{t.subject}</p>
+                    <p className="text-sm font-medium truncate">{testRow.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">{testRow.subject}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
                     className={cn(
                       "text-xs font-semibold",
-                      t.total_questions > 0 && t.score / t.total_questions >= 0.7
+                      testRow.total_questions > 0 && testRow.score / testRow.total_questions >= 0.7
                         ? "text-green-600"
                         : "text-amber-600"
                     )}
                   >
-                    {t.score}/{t.total_questions}
+                    {testRow.score}/{testRow.total_questions}
                   </span>
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => void deleteTest(t.id)}
+                    onClick={() => void deleteTest(testRow.id)}
                     className="p-1"
-                    title="Eliminar test"
-                    aria-label={`Eliminar test ${t.title}`}
+                    title={t(lang, "dashboardEliminar")}
+                    aria-label={`Eliminar test ${testRow.title}`}
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
@@ -336,7 +341,7 @@ export default function DashboardPage() {
             ))
           ) : (
             <p className="text-sm text-muted-foreground text-center py-4">
-              Aún no hay tests realizados.
+              {t(lang, "dashboardSinTests")}
             </p>
           )}
         </div>

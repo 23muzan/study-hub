@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
-import { Plus, FileText, Clock, File, Image as ImageAlt } from "lucide-react";
+import { Plus, FileText, Clock, File, Image as ImageAlt, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Input, Textarea } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { t, type Lang } from "@/lib/i18n";
 
 type FileKind = "pdf" | "image" | "text";
 export type GenerateDifficulty = "Básico" | "Examen" | "Nivel Dios";
@@ -17,6 +19,7 @@ const QUESTION_COUNT_OPTIONS = ["5", "10", "15", "20"] as const;
 const DIFFICULTY_OPTIONS: GenerateDifficulty[] = ["Básico", "Examen", "Nivel Dios"];
 
 interface MultimodalUploadProps {
+  lang: Lang;
   onGenerate: (params: {
     notes: string;
     subject: string;
@@ -27,7 +30,7 @@ interface MultimodalUploadProps {
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps) {
+export function MultimodalUpload({ lang, onGenerate, onToast }: MultimodalUploadProps) {
   const [subject, setSubject] = useState("");
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<{ name: string; mime: string; data: string } | null>(null);
@@ -40,12 +43,12 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
 
   const loadFile = useCallback((f: File) => {
     if (!ALLOWED_TYPES.includes(f.type)) {
-      setError("Solo se permiten PDF, JPG, PNG y WEBP.");
+      setError(t(lang, "errIA"));
       onToast?.("Tipo no permitido", "Solo PDF, JPG, PNG y WEBP.", "destructive");
       return;
     }
     if (f.size > MAX_FILE_SIZE_BYTES) {
-      const msg = "El archivo supera el límite de 8 MB. Prueba con un archivo más pequeño.";
+      const msg = t(lang, "errIA");
       setError(msg);
       onToast?.("Archivo demasiado grande", msg, "destructive");
       return;
@@ -58,13 +61,12 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
       onToast?.("Archivo cargado", f.name, "success");
     };
     reader.readAsDataURL(f);
-  }, [onToast]);
+  }, [lang, onToast]);
 
   const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
     loadFile(f);
-    // Permite volver a seleccionar el mismo archivo si se cambia.
     e.target.value = "";
   }, [loadFile]);
 
@@ -83,13 +85,13 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
 
   const handleGenerate = async () => {
     if (!notes.trim() && !file) {
-      setError("Pega texto, sube un archivo o ambos.");
-      onToast?.("Faltan datos", "Pega texto o sube un archivo primero.", "destructive");
+      setError(t(lang, "reviewTitulo"));
+      onToast?.(t(lang, "reviewTitulo"), "Pega texto o sube un archivo primero.", "destructive");
       return;
     }
     if (!subject.trim()) {
-      setError("Indica la asignatura.");
-      onToast?.("Falta la asignatura", "Escribe el nombre de la asignatura.", "destructive");
+      setError(t(lang, "reviewTitulo"));
+      onToast?.(t(lang, "reviewTitulo"), "Escribe el nombre de la asignatura.", "destructive");
       return;
     }
     setGenerating(true);
@@ -123,9 +125,11 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               )}
               {kind === "text" ? "Texto" : kind === "pdf" ? "PDF" : "Imagen"}
             </div>
-            <CardTitle as="h2" className="text-xl font-bold font-heading">Entrada multimodal</CardTitle>
+            <CardTitle as="h2" className="text-xl font-bold font-heading">
+              {t(lang, "uploadTitulo")}
+            </CardTitle>
             <CardDescription className="font-body">
-              Pega texto, sube una foto de apuntes/pizarra o un PDF. Se envía directamente a Gemini.
+              {t(lang, "uploadDescripcion")}
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -146,7 +150,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
               id="notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Pega aquí el tema, apuntes de clase o transcripción…"
+              placeholder={t(lang, "uploadPlaceholder")}
               className="min-h-[220px] resize-y rounded-xl font-body"
               spellCheck={false}
             />
@@ -154,7 +158,7 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
           <div className="md:col-span-5 lg:col-span-4 space-y-3">
             <div className="space-y-2">
               <Label htmlFor="subject" className="block font-body">
-                Asignatura
+                {t(lang, "uploadAsignatura")}
               </Label>
               <Input
                 id="subject"
@@ -269,12 +273,12 @@ export function MultimodalUpload({ onGenerate, onToast }: MultimodalUploadProps)
           {generating ? (
             <>
               <Clock className="h-4 w-4 animate-spin mr-2" />
-              Generando con IA…
+              {t(lang, "uploadBtnGenerando")}
             </>
           ) : (
             <>
               <SparklesIcon className="h-4 w-4 mr-2" />
-              Generar examen con IA
+              {t(lang, "uploadBtn")}
             </>
           )}
         </Button>
@@ -298,27 +302,6 @@ function SparklesIcon({ className }: { className?: string }) {
       className={className}
     >
       <path d="M18.4 3.2a.7.7 0 0 0-.99.22l-2.44 4.57a.7.7 0 0 1-.99.22l-2.44-4.57a.7.7 0 0 0-.99-.22l-1.58 5.15a.7.7 0 0 1-.99.22l-4.88-1.79a.7.7 0 0 0-.99.22l-1.33 5.5a.7.7 0 0 0 .99.22l4.38-1.6a.7.7 0 0 1 .99.22l2.44 4.57a.7.7 0 0 1-.99.22l-2.44-4.57a.7.7 0 0 0-.99-.22l-1.58 5.15a.7.7 0 0 0 .99.22l4.88-1.79a.7.7 0 0 1 .99.22l2.44-4.57a.7.7 0 0 0 .99-.22l-1.33-5.5a.7.7 0 0 1 .99-.22l4.38 1.6a.7.7 0 0 0 .99-.22l1.58-5.15a.7.7 0 0 0-.99-.22l-4.88 1.79a.7.7 0 0 1-.99-.22l-2.44 4.57a.7.7 0 0 0 .99.22l2.44-4.57a.7.7 0 0 1 .99-.22z" />
-    </svg>
-  );
-}
-
-function AlertCircle({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="1em"
-      height="1em"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 8v4" />
-      <path d="M12 16h.01" />
     </svg>
   );
 }

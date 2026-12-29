@@ -5,6 +5,8 @@ import { Printer, CheckCircle2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { buildPrintSheetHtml } from "@/lib/print-sheet";
+import { cn } from "@/lib/utils";
+import { t, type Lang } from "@/lib/i18n";
 
 interface PDFExportProps {
   title: string;
@@ -21,10 +23,11 @@ interface PDFExportProps {
     percentage: number;
     grade: number;
   };
+  lang: Lang;
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function PDFExport({ title, subject, questions, results, onToast }: PDFExportProps) {
+export function PDFExport({ title, subject, questions, results, lang, onToast }: PDFExportProps) {
   const [printed, setPrinted] = useState(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -38,7 +41,7 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
     const printWindow = window.open("", "_blank", "width=900,height=1000");
     if (!printWindow) {
       onToast?.(
-        "Ventana bloqueada",
+        t(lang, "pdfTitulo"),
         "Permite las ventanas emergentes para imprimir o guardar el examen en PDF.",
         "destructive"
       );
@@ -81,16 +84,14 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
       <CardHeader className="pb-4">
         <div className="flex items-center gap-2">
           <Download className="h-5 w-5 text-primary" />
-          <CardTitle className="text-xl font-bold font-heading">Exportar a PDF / Imprimir</CardTitle>
+          <CardTitle className="text-xl font-bold font-heading">{t(lang, "pdfTitulo")}</CardTitle>
         </div>
-        <CardDescription className="font-body">
-          Genera una hoja de examen limpia con las preguntas y el solucionario.
-        </CardDescription>
+        <CardDescription className="font-body">{t(lang, "pdfDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="rounded-xl border border-border/50 bg-secondary/40 p-4">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 font-body">
-            Vista previa de la hoja de examen
+            {t(lang, "pdfVistaPrevia")}
           </p>
           <div className="grid gap-3">
             <div className="flex items-center justify-between p-3 rounded border border-border/30 bg-background/50">
@@ -118,7 +119,7 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
         </div>
         {results && (
           <div className="flex items-center justify-between p-3 rounded border border-border/30 bg-background/50">
-            <span className="text-sm font-medium text-muted-foreground font-body">Nota final</span>
+            <span className="text-sm font-medium text-muted-foreground font-body">{t(lang, "pdfNotaFinal")}</span>
             <span className="text-sm font-bold font-heading text-primary">{results.grade.toFixed(1)}/10</span>
           </div>
         )}
@@ -133,12 +134,12 @@ export function PDFExport({ title, subject, questions, results, onToast }: PDFEx
           {printed ? (
             <>
               <CheckCircle2 className="h-4 w-4 mr-2" />
-              <span>Hoja preparada</span>
+              <span>{t(lang, "pdfHojaPreparada")}</span>
             </>
           ) : (
             <>
               <Printer className="h-4 w-4 mr-2" />
-              <span>Imprimir / Guardar PDF</span>
+              <span>{t(lang, "pdfImprimir")}</span>
             </>
           )}
         </Button>

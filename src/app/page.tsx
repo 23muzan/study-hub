@@ -32,6 +32,8 @@ import { PDFExport } from "@/components/pdf-export";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
+import { useLang } from "@/components/i18n-provider";
+import { t, type Translations } from "@/lib/i18n";
 
 type Tab = "generar" | "examen" | "resumen" | "flashcards";
 
@@ -60,6 +62,7 @@ interface ToastState {
 }
 
 export default function HomePage() {
+  const { lang } = useLang();
   const [activeTab, setActiveTab] = useState<Tab>("generar");
   const [subject, setSubject] = useState("");
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -68,7 +71,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
-  const [errorActionLabel, setErrorActionLabel] = useState("Reintentar");
+  const [errorActionLabel, setErrorActionLabel] = useState(t(lang, "commonReintentar"));
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -151,7 +154,7 @@ export default function HomePage() {
   }) {
     setLoading(true);
     setError("");
-    setErrorActionLabel("Reintentar");
+    setErrorActionLabel(t(lang, "commonReintentar"));
     setRetryAction(null);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -165,6 +168,7 @@ export default function HomePage() {
           file: params.file,
           count: params.count,
           difficulty: params.difficulty,
+          lang,
         }),
         signal: controller.signal,
       });
@@ -178,13 +182,13 @@ export default function HomePage() {
           // respuesta sin cuerpo JSON
         }
         if (res.status === 401) {
-          const msg = detail || "Inicia sesión o crea una cuenta gratuita para generar tests.";
+          const msg = detail || t(lang, "errNoSesion");
           setError(msg);
-          setErrorActionLabel("Iniciar sesión");
+          setErrorActionLabel(t(lang, "authIniciarSesion"));
           setRetryAction(() => () => {
             window.location.href = "/login?redirectTo=/";
           });
-          showToast("Inicia sesión", msg, "info");
+          showToast(t(lang, "authIniciarSesion"), msg, "info");
           return;
         }
         const retryable =
@@ -192,15 +196,15 @@ export default function HomePage() {
         const friendly =
           detail ||
           (res.status === 429
-            ? "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar."
-            : "No se pudo generar el test. Inténtalo de nuevo en unos segundos.");
+            ? t(lang, "errIA")
+            : t(lang, "errGenerarTest"));
         setError(friendly);
         if (retryable) {
           setRetryAction(() => () => {
             void generateTest(params);
           });
         }
-        showToast("No se pudo generar", friendly, "destructive");
+        showToast(t(lang, "commonError"), friendly, "destructive");
         return;
       }
 
@@ -217,17 +221,21 @@ export default function HomePage() {
       setSummary("");
       setExamResult(null);
       setActiveTab("examen");
-      showToast("Test generado", `Se han creado ${qs.length} preguntas para ${params.subject}.`, "success");
+      showToast(
+        t(lang, "tabExamen"),
+        t(lang, "summaryComplementa", { count: qs.length }),
+        "success",
+      );
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
       const friendly = aborted
-        ? "La IA gratuita está tardando más de lo normal. Puedes pulsar Reintentar en unos segundos."
-        : "No se pudo conectar con la IA. Comprueba tu conexión y pulsa Reintentar.";
+        ? t(lang, "errSinConexion")
+        : t(lang, "errSinConexion");
       setError(friendly);
       setRetryAction(() => () => {
         void generateTest(params);
       });
-      showToast("Error", friendly, "destructive");
+      showToast(t(lang, "commonError"), friendly, "destructive");
     } finally {
       clearTimeout(timeoutId);
       setLoading(false);
@@ -237,7 +245,7 @@ export default function HomePage() {
   async function generateSummary(params: { subject: string; notes?: string }): Promise<string> {
     setLoading(true);
     setError("");
-    setErrorActionLabel("Reintentar");
+    setErrorActionLabel(t(lang, "commonReintentar"));
     setRetryAction(null);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -245,7 +253,7 @@ export default function HomePage() {
       const res = await fetch("/api/summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
+        body: JSON.stringify({ ...params, lang }),
         signal: controller.signal,
       });
 
@@ -258,13 +266,13 @@ export default function HomePage() {
           // respuesta sin cuerpo JSON
         }
         if (res.status === 401) {
-          const msg = detail || "Inicia sesión o crea una cuenta gratuita para generar resúmenes.";
+          const msg = detail || t(lang, "errNoSesion");
           setError(msg);
-          setErrorActionLabel("Iniciar sesión");
+          setErrorActionLabel(t(lang, "authIniciarSesion"));
           setRetryAction(() => () => {
             window.location.href = "/login?redirectTo=/";
           });
-          showToast("Inicia sesión", msg, "info");
+          showToast(t(lang, "authIniciarSesion"), msg, "info");
           return "";
         }
         const retryable =
@@ -272,33 +280,33 @@ export default function HomePage() {
         const friendly =
           detail ||
           (res.status === 429
-            ? "La IA gratuita está saturada en este momento. Espera unos segundos y pulsa Reintentar."
-            : "No se pudo generar el resumen. Inténtalo de nuevo en unos segundos.");
+            ? t(lang, "errIA")
+            : t(lang, "errGenerarResumen"));
         setError(friendly);
         if (retryable) {
           setRetryAction(() => () => {
             void generateSummary(params);
           });
         }
-        showToast("Error", friendly, "destructive");
+        showToast(t(lang, "commonError"), friendly, "destructive");
         return "";
       }
 
       const data = await res.json();
       const text = data.summary || "";
       setSummary(text);
-      showToast("Resumen listo", "Puntos clave generados con IA.", "success");
+      showToast(t(lang, "summaryListo"), t(lang, "summaryDesc"), "success");
       return text;
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
       const friendly = aborted
-        ? "La IA gratuita está tardando más de lo normal. Puedes pulsar Reintentar en unos segundos."
-        : "No se pudo conectar con la IA. Comprueba tu conexión y pulsa Reintentar.";
+        ? t(lang, "errSinConexion")
+        : t(lang, "errSinConexion");
       setError(friendly);
       setRetryAction(() => () => {
         void generateSummary(params);
       });
-      showToast("Error", friendly, "destructive");
+      showToast(t(lang, "commonError"), friendly, "destructive");
       return "";
     } finally {
       clearTimeout(timeoutId);
@@ -379,8 +387,8 @@ export default function HomePage() {
       }
 
       showToast(
-        "Resultado guardado",
-        `Nota ${result.grade.toFixed(1)}/10 guardada en tu historial.`,
+        t(lang, "commonResultadoGuardado"),
+        t(lang, "dashboardNotaMedia"),
         "success",
       );
     } catch (err) {
@@ -393,20 +401,20 @@ export default function HomePage() {
         }
       }
       showToast(
-        "No se pudo guardar",
-        "Tu nota se ha calculado, pero no se pudo guardar en el historial. Inténtalo de nuevo.",
+        t(lang, "commonNoSePudoGuardar"),
+        t(lang, "errGuardarHistorial"),
         "destructive"
       );
     } finally {
       setSaving(false);
     }
-  }, [supabase, user, subject, questions, showToast]);
+  }, [supabase, user, subject, questions, lang, showToast]);
 
-  const tabs: Array<{ key: Tab; label: string; icon: React.ElementType }> = [
-    { key: "generar", label: "Generar", icon: FileText },
-    { key: "examen", label: "Examen", icon: Film },
-    { key: "resumen", label: "Resumen", icon: LayoutGrid },
-    { key: "flashcards", label: "Flashcards", icon: ShieldCheck },
+  const tabs: Array<{ key: Tab; labelKey: string; icon: React.ElementType }> = [
+    { key: "generar", labelKey: "tabGenerar", icon: FileText },
+    { key: "examen", labelKey: "tabExamen", icon: Film },
+    { key: "resumen", labelKey: "tabResumen", icon: LayoutGrid },
+    { key: "flashcards", labelKey: "tabFlashcards", icon: ShieldCheck },
   ];
 
   const hasQuestions = questions.length > 0;
@@ -435,14 +443,13 @@ export default function HomePage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-4 animate-pulse-soft">
-                <Zap className="h-3 w-3" /> Gratis · 0 €
+                <Zap className="h-3 w-3" /> {t(lang, "heroGratis")}
               </div>
               <h1 className="text-4xl md:text-6xl font-bold tracking-tight text-foreground text-balance leading-tight font-heading">
                 StudyHub <span className="text-accent">Pro</span>
               </h1>
               <p className="text-lg md:text-xl text-muted-foreground mt-4 max-w-xl leading-relaxed font-body">
-                Genera tests, flashcards y resúmenes con IA. Sube apuntes, fotos de la pizarra o pega texto.
-                Diseñado para estudiantes del sistema educativo español.
+                {t(lang, "heroSubtitulo")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2 justify-center md:justify-end">
@@ -450,13 +457,13 @@ export default function HomePage() {
                 href="/dashboard"
                 className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl border border-input bg-background text-xs sm:text-sm font-medium hover:bg-muted transition-all"
               >
-                <GraduationCap className="h-4 w-4" /> Panel
+                <GraduationCap className="h-4 w-4" /> {t(lang, "heroLinkPanel")}
               </Link>
               <Link
                 href="/review-failures"
                 className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl border border-input bg-background text-xs sm:text-sm font-medium hover:bg-muted transition-all"
               >
-                <ShieldCheck className="h-4 w-4" /> Repaso
+                <ShieldCheck className="h-4 w-4" /> {t(lang, "heroLinkRepaso")}
               </Link>
             </div>
           </div>
@@ -475,7 +482,7 @@ export default function HomePage() {
                 )}
               >
                 <tab.icon className="h-4 w-4" />
-                {tab.label}
+                {t(lang, tab.labelKey as keyof Translations)}
               </button>
             ))}
           </div>
@@ -504,7 +511,7 @@ export default function HomePage() {
         {/* Tab: Generar */}
         {activeTab === "generar" && (
           <div className="stagger-item">
-            <MultimodalUpload onGenerate={generateTest} onToast={showToast} />
+            <MultimodalUpload lang={lang} onGenerate={generateTest} onToast={showToast} />
           </div>
         )}
 
@@ -512,6 +519,7 @@ export default function HomePage() {
         {activeTab === "examen" && hasQuestions && (
           <div className="stagger-item">
             <ExamMode
+              lang={lang}
               questions={questions}
               subject={subject}
               onFinish={handleExamFinish}
@@ -524,6 +532,7 @@ export default function HomePage() {
         {activeTab === "resumen" && hasQuestions && (
           <div className="stagger-item">
             <ExecutiveSummary
+              lang={lang}
               subject={subject}
               notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
               questions={questions}
@@ -537,7 +546,7 @@ export default function HomePage() {
         {/* Tab: Flashcards */}
         {activeTab === "flashcards" && hasQuestions && (
           <div className="stagger-item">
-            <Flashcards3D cards={flashcards} subject={subject} onToast={showToast} />
+            <Flashcards3D lang={lang} cards={flashcards} subject={subject} onToast={showToast} />
           </div>
         )}
 
@@ -550,10 +559,11 @@ export default function HomePage() {
                   <Sparkles className="h-8 w-8" />
                 </div>
               </div>
-              <CardTitle as="h2" className="text-2xl font-bold font-heading">Genera tu primer test</CardTitle>
+              <CardTitle as="h2" className="text-2xl font-bold font-heading">
+                {t(lang, "reviewTitulo")}
+              </CardTitle>
               <CardDescription className="text-muted-foreground max-w-md mx-auto font-body">
-                Ve a la pestaña <strong className="text-foreground font-body">Generar</strong>, sube tus apuntes o pega el texto,
-                y desbloquea el examen, el resumen y las flashcards.
+                {t(lang, "reviewSubtitulo")}
               </CardDescription>
               <CardFooter>
                 <Button
@@ -572,6 +582,7 @@ export default function HomePage() {
           <div className="grid gap-8 md:grid-cols-12 animate-enter">
             <div className="md:col-span-4 lg:col-span-3">
               <PDFExport
+                lang={lang}
                 title={`Examen: ${subject}`}
                 subject={subject}
                 questions={examExportQuestions}
@@ -584,7 +595,9 @@ export default function HomePage() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle as="h2" className="text-xl font-bold font-heading">Resultado del examen</CardTitle>
+                      <CardTitle as="h2" className="text-xl font-bold font-heading">
+                        Resultado del examen
+                      </CardTitle>
                       <CardDescription className="font-body">
                         Tu puntuación final y detalle de respuestas.
                       </CardDescription>
@@ -632,7 +645,7 @@ export default function HomePage() {
                   {saving && (
                     <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 text-sm text-muted-foreground font-body">
                       <RefreshCw className="h-4 w-4 animate-spin" />
-                      Guardando resultado en tu perfil…
+                      {t(lang, "commonGuardando")}
                     </div>
                   )}
                 </CardContent>

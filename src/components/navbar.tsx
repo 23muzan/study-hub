@@ -3,20 +3,25 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { BookOpen, GraduationCap, ShieldCheck, LogOut, Mail, Menu, X } from "lucide-react";
+import { BookOpen, GraduationCap, ShieldCheck, LogOut, Mail, Menu, X, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
+import { useLang } from "@/components/i18n-provider";
+import { t, type Translations } from "@/lib/i18n";
 
 const navItems = [
-  { href: "/", label: "Inicio", icon: GraduationCap },
-  { href: "/dashboard", label: "Panel", icon: BookOpen },
-  { href: "/review-failures", label: "Repaso de fallos", icon: ShieldCheck },
+  { href: "/", labelKey: "navInicio", icon: GraduationCap },
+  { href: "/dashboard", labelKey: "navPanel", icon: BookOpen },
+  { href: "/review-failures", labelKey: "navRepaso", icon: ShieldCheck },
 ];
+
+const LANG_LABELS: Record<string, string> = { es: "ES", en: "EN", fr: "FR" };
 
 export function Navbar() {
   const [user, setUser] = useState<{ id: string; email: string | null } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { lang, setLang } = useLang();
 
   useEffect(() => {
     const supabase = createSupabaseBrowser();
@@ -76,10 +81,25 @@ export function Navbar() {
                 )}
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                {t(lang, item.labelKey as keyof Translations)}
               </Link>
             );
           })}
+          <button
+            onClick={() => {
+              const next: "es" | "en" | "fr" =
+                lang === "es" ? "en" : lang === "en" ? "fr" : "es";
+              setLang(next);
+            }}
+            className={cn(
+              "flex items-center gap-2 px-3 py-2 rounded-md transition-colors",
+              "hover:bg-secondary hover:text-primary",
+            )}
+            aria-label={`Cambiar idioma ${lang}`}
+          >
+            <Globe className="h-4 w-4" />
+            <span>{LANG_LABELS[lang]}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -113,7 +133,7 @@ export function Navbar() {
               <Link href="/login" className="hidden sm:flex">
                 <Button variant="outline" size="sm">
                   <Mail className="h-4 w-4 mr-1" />
-                  Iniciar sesión
+                  {t(lang, "navIniciarSesion")}
                 </Button>
               </Link>
             </div>
@@ -138,17 +158,33 @@ export function Navbar() {
                   )}
                 >
                   <Icon className="h-4 w-4" />
-                  {item.label}
+                  {t(lang, item.labelKey as keyof Translations)}
                 </Link>
               );
             })}
+            <button
+              onClick={() => {
+                const next: "es" | "en" | "fr" =
+                  lang === "es" ? "en" : lang === "en" ? "fr" : "es";
+                setLang(next);
+                setMobileMenuOpen(false);
+              }}
+              className={cn(
+                "flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium font-body transition-colors",
+                "hover:bg-secondary hover:text-primary",
+              )}
+              aria-label={`Cambiar idioma ${lang}`}
+            >
+              <Globe className="h-4 w-4" />
+              <span>{LANG_LABELS[lang]}</span>
+            </button>
             {user ? (
               <div className="pt-4 border-t border-border/50">
                 <button
                   onClick={handleLogout}
                   className="flex items-center gap-2 w-full px-3 py-2.5 rounded-xl text-sm font-medium font-body text-left transition-colors hover:bg-secondary"
                 >
-                  <LogOut className="h-4 w-4" /> Cerrar sesión
+                  <LogOut className="h-4 w-4" /> {t(lang, "navCerrarSesion")}
                 </button>
               </div>
             ) : (
@@ -157,7 +193,7 @@ export function Navbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium font-body transition-colors hover:bg-secondary"
               >
-                <Mail className="h-4 w-4" /> Iniciar sesión
+                <Mail className="h-4 w-4" /> {t(lang, "navIniciarSesion")}
               </Link>
             )}
           </div>

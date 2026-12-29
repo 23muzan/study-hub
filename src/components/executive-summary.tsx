@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { t, type Lang } from "@/lib/i18n";
 
 interface ExecutiveSummaryProps {
+  lang: Lang;
   subject: string;
   notes?: string;
   questions?: Array<{ question: string; explanation: string }>;
@@ -16,7 +18,7 @@ interface ExecutiveSummaryProps {
   onToast?: (title: string, description: string, variant?: "default" | "destructive" | "success" | "info") => void;
 }
 
-export function ExecutiveSummary({ subject, notes, questions, summary, onGenerateSummary }: ExecutiveSummaryProps) {
+export function ExecutiveSummary({ lang, subject, notes, questions, summary, onGenerateSummary }: ExecutiveSummaryProps) {
   const [generating, setGenerating] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -35,14 +37,16 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" />
-            <CardTitle className="text-xl font-bold font-heading">Resumen ejecutivo</CardTitle>
+            <CardTitle className="text-xl font-bold font-heading">
+              {t(lang, "summaryTitulo")}
+            </CardTitle>
           </div>
           <Badge variant={summary ? "success" : "outline"} className="text-xs font-bold font-body">
-            {summary ? "Listo" : "Vacío"}
+            {summary ? t(lang, "summaryListo") : t(lang, "summaryVacío")}
           </Badge>
         </div>
         <CardDescription className="font-body">
-          Puntos clave del tema estructurados para repasar rápido.
+          {t(lang, "summaryDesc")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -56,7 +60,7 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
           <div className="space-y-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider font-body">
-                Puntos clave
+                {t(lang, "summaryPuntosClave")}
               </span>
               <Button variant="ghost" size="icon" onClick={() => setExpanded(!expanded)}>
                 {expanded ? <CheckCircle className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
@@ -85,10 +89,10 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
         {summary && questions && questions.length > 0 && (
           <div className="rounded-xl border border-border/50 bg-secondary/40 p-4">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 font-body">
-              Relacionado con el examen generado
+              {t(lang, "summaryRelacionado")}
             </p>
             <p className="text-sm text-muted-foreground font-body">
-              Este resumen complementa las {questions.length} preguntas del test. Repasa los puntos clave antes de hacer el examen.
+              {t(lang, "summaryComplementa", { count: questions.length })}
             </p>
           </div>
         )}
@@ -103,18 +107,18 @@ export function ExecutiveSummary({ subject, notes, questions, summary, onGenerat
             {generating ? (
               <>
                 <Sparkles className="h-4 w-4 animate-spin mr-2" />
-                <span>Generando</span>
+                <span>{t(lang, "summaryGenerando")}</span>
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4 mr-2" />
-                <span>Generar resumen con IA</span>
+                <span>{t(lang, "summaryGenerar")}</span>
               </>
             )}
           </Button>
         ) : (
           <Button variant="outline" onClick={() => window.print()} className="w-full py-3 text-lg font-body">
-            <Printer className="h-4 w-4 mr-2" /> Imprimir resumen
+            <Printer className="h-4 w-4 mr-2" /> {t(lang, "summaryImprimir")}
           </Button>
         )}
       </CardFooter>

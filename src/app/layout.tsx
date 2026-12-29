@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Outfit, Work_Sans } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Navbar } from "@/components/navbar";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", weight: ["300","400","500","600","700"] });
+const workSans = Work_Sans({ subsets: ["latin"], variable: "--font-work-sans", weight: ["300","400","500","600","700"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://study-hub-3kp.pages.dev"),
@@ -61,7 +62,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es" suppressHydrationWarning>
-      <body className={`${inter.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
+      <body className={`${outfit.variable} ${workSans.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
         <ThemeProvider>
           <Navbar />
           <main className="max-w-6xl mx-auto px-4 pb-12 space-y-8">{children}</main>

@@ -13,7 +13,14 @@ import {
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Toast } from "@/components/ui/toast";
@@ -42,7 +49,6 @@ interface ExamResult {
   percentage: number;
   grade: number;
   answers: Array<{ correct: boolean; userAnswer: number | null; correctAnswer: number }>;
-  /** IDs de las preguntas que realmente entraron en el examen. */
   questionIds?: string[];
 }
 
@@ -300,7 +306,6 @@ export default function HomePage() {
     }
   }
 
-  // Preguntas que realmente formaron parte del examen (para la hoja de exportación).
   const examExportQuestions = useMemo(() => {
     if (!examResult || questions.length === 0) return [];
     const ids = examResult.questionIds;
@@ -314,8 +319,6 @@ export default function HomePage() {
 
     if (!supabase || !user) return;
 
-    // ExamMode puede usar un subconjunto del test generado (p. ej. 10 de 20).
-    // Solo se guardan las preguntas que realmente formaron parte del examen.
     const byId = new Map(questions.map((q) => [q.id, q]));
     const usedIds =
       result.questionIds && result.questionIds.length > 0
@@ -382,7 +385,6 @@ export default function HomePage() {
       );
     } catch (err) {
       console.error("Error guardando en Supabase:", err);
-      // Best-effort: evita dejar un test huérfano si falló un paso posterior.
       if (testId) {
         try {
           await supabase.from("tests").delete().eq("id", testId);
@@ -413,7 +415,7 @@ export default function HomePage() {
     <div className="space-y-0">
       {/* Toast */}
       {toast && (
-        <div className="fixed top-24 right-4 z-50 w-full max-w-md">
+        <div className="fixed top-24 right-4 z-50 w-full max-w-sm">
           <Toast
             open={!!toast}
             onOpenChange={() => setToast(null)}
@@ -426,24 +428,24 @@ export default function HomePage() {
       )}
 
       {/* Hero */}
-      <div className="relative rounded-3xl border-glow p-6 md:p-12 shadow-2xl overflow-hidden animate-enter">
+      <section className="relative rounded-3xl border-glow p-6 md:p-12 shadow-2xl overflow-hidden animate-enter">
         <div className="absolute -inset-px blur-[80px] bg-gradient-to-tr from-primary/20 via-transparent to-transparent opacity-60 dark:from-primary/30"></div>
         <div className="absolute -inset-px blur-[60px] bg-gradient-to-bl from-amber-500/10 to-transparent opacity-40 dark:from-amber-500/5"></div>
         <div className="relative z-10 max-w-4xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-4 animate-pulse-soft">
                 <Zap className="h-3 w-3" /> Gratis · 0 €
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground text-balance leading-tight">
-                StudyHub <span className="text-primary">Pro</span>
+              <h1 className="text-4xl md:text-6xl font-bold tracking-tight text-foreground text-balance leading-tight font-heading">
+                StudyHub <span className="text-accent">Pro</span>
               </h1>
-              <p className="text-lg text-muted-foreground mt-4 max-w-xl leading-relaxed">
+              <p className="text-lg md:text-xl text-muted-foreground mt-4 max-w-xl leading-relaxed font-body">
                 Genera tests, flashcards y resúmenes con IA. Sube apuntes, fotos de la pizarra o pega texto.
                 Diseñado para estudiantes del sistema educativo español.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 justify-center md:justify-end">
               <Link
                 href="/dashboard"
                 className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl border border-input bg-background text-xs sm:text-sm font-medium hover:bg-muted transition-all"
@@ -460,7 +462,7 @@ export default function HomePage() {
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-1 rounded-2xl border border-border/50 bg-secondary/40 p-1">
+          <div className="flex flex-wrap justify-center gap-1 rounded-2xl border border-border/50 bg-secondary/40 p-1 w-full">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
@@ -478,7 +480,7 @@ export default function HomePage() {
             ))}
           </div>
         </div>
-      </div>
+      </section>
 
       {error && (
         <div className="mt-4 rounded-xl p-4 bg-destructive/5 border border-destructive/10 text-sm text-destructive animate-enter flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -501,41 +503,42 @@ export default function HomePage() {
       <div className="space-y-8">
         {/* Tab: Generar */}
         {activeTab === "generar" && (
-          <MultimodalUpload
-            onGenerate={generateTest}
-            onToast={showToast}
-          />
+          <div className="stagger-item">
+            <MultimodalUpload onGenerate={generateTest} onToast={showToast} />
+          </div>
         )}
 
         {/* Tab: Examen */}
         {activeTab === "examen" && hasQuestions && (
-          <ExamMode
-            questions={questions}
-            subject={subject}
-            onFinish={handleExamFinish}
-            onToast={showToast}
-          />
+          <div className="stagger-item">
+            <ExamMode
+              questions={questions}
+              subject={subject}
+              onFinish={handleExamFinish}
+              onToast={showToast}
+            />
+          </div>
         )}
 
         {/* Tab: Resumen */}
         {activeTab === "resumen" && hasQuestions && (
-          <ExecutiveSummary
-            subject={subject}
-            notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
-            questions={questions}
-            summary={summary}
-            onGenerateSummary={generateSummary}
-            onToast={showToast}
-          />
+          <div className="stagger-item">
+            <ExecutiveSummary
+              subject={subject}
+              notes={questions.map((q) => `${q.question}\n${q.explanation}`).join("\n\n")}
+              questions={questions}
+              summary={summary}
+              onGenerateSummary={generateSummary}
+              onToast={showToast}
+            />
+          </div>
         )}
 
         {/* Tab: Flashcards */}
         {activeTab === "flashcards" && hasQuestions && (
-          <Flashcards3D
-            cards={flashcards}
-            subject={subject}
-            onToast={showToast}
-          />
+          <div className="stagger-item">
+            <Flashcards3D cards={flashcards} subject={subject} onToast={showToast} />
+          </div>
         )}
 
         {/* Estados vacíos */}
@@ -547,20 +550,20 @@ export default function HomePage() {
                   <Sparkles className="h-8 w-8" />
                 </div>
               </div>
-              <CardTitle className="text-2xl font-bold">Genera tu primer test</CardTitle>
-              <CardDescription className="text-muted-foreground max-w-md mx-auto">
-                Ve a la pestaña <strong className="text-foreground">Generar</strong>, sube tus apuntes o pega el texto,
+              <CardTitle className="text-2xl font-bold font-heading">Genera tu primer test</CardTitle>
+              <CardDescription className="text-muted-foreground max-w-md mx-auto font-body">
+                Ve a la pestaña <strong className="text-foreground font-body">Generar</strong>, sube tus apuntes o pega el texto,
                 y desbloquea el examen, el resumen y las flashcards.
               </CardDescription>
+              <CardFooter>
+                <Button
+                  onClick={() => setActiveTab("generar")}
+                  className="w-full py-3 text-lg variant-glow font-body"
+                >
+                  <FileType className="h-4 w-4 mr-2" /> Ir a Generar
+                </Button>
+              </CardFooter>
             </CardContent>
-            <CardFooter>
-              <Button
-                onClick={() => setActiveTab("generar")}
-                className="w-full py-3 text-lg variant-glow"
-              >
-                <FileType className="h-4 w-4 mr-2" /> Ir a Generar
-              </Button>
-            </CardFooter>
           </Card>
         )}
 
@@ -581,8 +584,8 @@ export default function HomePage() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="text-xl font-bold">Resultado del examen</CardTitle>
-                      <CardDescription>
+                      <CardTitle className="text-xl font-bold font-heading">Resultado del examen</CardTitle>
+                      <CardDescription className="font-body">
                         Tu puntuación final y detalle de respuestas.
                       </CardDescription>
                     </div>
@@ -590,7 +593,7 @@ export default function HomePage() {
                       variant={
                         examResult.grade >= 7 ? "success" : examResult.grade >= 5 ? "warning" : "destructive"
                       }
-                      className="text-xs font-bold"
+                      className="text-xs font-bold font-body"
                     >
                       {examResult.grade >= 7 ? "Aprobado" : examResult.grade >= 5 ? "Suficiente" : "Suspenso"}
                     </Badge>
@@ -612,22 +615,22 @@ export default function HomePage() {
                         key={i}
                         className="rounded-2xl p-5 bg-secondary/40 border border-border/50 text-center"
                       >
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 font-body">
                           {stat.label}
                         </p>
-                        <p className={cn("text-3xl font-bold", stat.color)}>{stat.value}</p>
+                        <p className={cn("text-3xl font-bold font-heading", stat.color)}>{stat.value}</p>
                       </div>
                     ))}
                   </div>
                   <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
+                    <div className="flex justify-between text-sm font-body">
                       <span className="text-muted-foreground">Dominio del tema</span>
                       <span className="font-medium">{examResult.percentage}%</span>
                     </div>
                     <Progress value={examResult.percentage} className="h-2.5" />
                   </div>
                   {saving && (
-                    <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-secondary/40 text-sm text-muted-foreground font-body">
                       <RefreshCw className="h-4 w-4 animate-spin" />
                       Guardando resultado en tu perfil…
                     </div>
@@ -640,7 +643,7 @@ export default function HomePage() {
 
         {!examResult && questions.length > 0 && activeTab !== "generar" && activeTab !== "examen" && (
           <div className="border-t border-border/50 pt-8">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider mb-4">
+            <p className="text-xs text-muted-foreground uppercase tracking-wider mb-4 font-body">
               Ve a la pestaña Examen para realizar el test y ver tu resultado.
             </p>
           </div>
